@@ -1,0 +1,491 @@
+-- The popup under the cursor: asset names while typing a string a command
+-- will look up, or a colour wheel for a string that is a colour.
+--
+-- Asset hints: tab takes the chosen one, ctrl+n / ctrl+p move the choice.
+-- The wheel shows for the colour string the cursor is in, or the one the
+-- pointer is over; clicking the disc sets hue and saturation, the bar beside
+-- it sets brightness, and the string is rewritten in the form it had.
+
+function hint_init()
+	PU.kind = nil
+	PU.pin = false
+	PU.items = {}
+	PU.kinds = {}
+	PU.n = 0
+	PU.sel = 1
+	PU.x = 0
+	PU.y = 0
+	PU.w = 0
+	PU.h = 0
+	PU.line = 1
+	PU.s = 1
+	PU.e = 1
+	PU.color = "FFF"
+	PU.wheel = nil
+	PU.size = 64
+end
+
+-- Work out what popup, if any, the cursor calls for. Runs before each draw.
+function hint_update()
+	if PU.pin then
+		hint_place()
+		return
+	end
+	PU.kind = nil
+	if E.focus ~= "text" or E.file == nil then
+		return
+	end
+	local line = B.lines[E.cy]
+	local s, e = string_at(line, E.cx)
+	if s == nil then
+		return
+	end
+	local ctx = context(line, s)
+	local body = line:sub(s + 1, e - 1)
+	local typing = E.mode == "edit" or VI.ins
+	local want = nil
+	if ctx ~= nil then
+		want = HL.asset[ctx]
+	end
+	PU.line = E.cy
+	PU.s = s
+	PU.e = e
+	if want ~= nil and typing then
+		local typed = line:sub(s + 1, E.cx - 1)
+		hint_fill(typed, want)
+		if PU.n > 0 then
+			PU.kind = "asset"
+			if PU.sel > PU.n then
+				PU.sel = 1
+			end
+		end
+	elseif is_hex(body) and (HL.color[ctx] == true or body:sub(1, 1) == "#") then
+		PU.kind = "wheel"
+		PU.color = hex_norm(body)
+	end
+	hint_place()
+end
+
+function starts_with(s, prefix)
+	return s:sub(1, #prefix) == prefix
+end
+
+function contains(s, part)
+	local n = #part
+	for i = 1, #s - n + 1 do
+		if s:sub(i, i + n - 1) == part then
+			return true
+		end
+	end
+	return false
+end
+
+-- The names of the wanted kind that match what's typed: those starting with
+-- it first, then those merely containing it.
+function hint_fill(typed, want)
+	PU.n = 0
+	for pass = 1, 2 do
+		for i = 1, HL.list_n do
+			local name = HL.list[i]
+			local kind = HL.list_kind[i]
+			local fits = want == "any" and kind ~= "snd"
+			if want == kind then
+				fits = true
+			end
+			if fits and PU.n < 8 and name ~= typed then
+				local head = starts_with(name, typed)
+				local take = false
+				if pass == 1 then
+					take = head
+				elseif not head then
+					take = contains(name, typed)
+				end
+				if take then
+					PU.n = PU.n + 1
+					PU.items[PU.n] = name
+					PU.kinds[PU.n] = kind
+				end
+			end
+		end
+	end
+end
+
+-- Where the popup goes: under its string, or above when there's no room.
+function hint_place()
+	if PU.kind == nil then
+		return
+	end
+	if PU.kind == "asset" then
+		local longest = 4
+		for i = 1, PU.n do
+			if #PU.items[i] > longest then
+				longest = #PU.items[i]
+			end
+		end
+		PU.w = (longest + 6) * CW
+		PU.h = PU.n * CH + 4
+	else
+		PU.w = PU.size + 24
+		PU.h = PU.size + 8
+	end
+	local line = B.lines[PU.line]
+	local d = disp_col(line, PU.s) - E.left
+	PU.x = (text_x() + GUT + d) * CW
+	if PU.x + PU.w > P.w then
+		PU.x = P.w - PU.w
+	end
+	if PU.x < 0 then
+		PU.x = 0
+	end
+	local row = PU.line - E.top + 1
+	PU.y = (row + 1) * CH + 1
+	if PU.y + PU.h > (E.rows - 1) * CH then
+		PU.y = row * CH - PU.h - 1
+	end
+end
+
+function hint_draw()
+	if PU.kind == nil then
+		return
+	end
+	CF:rect(PU.x - 1, PU.y - 1, PU.w + 2, PU.h + 2, C.edge)
+	CF:rect(PU.x, PU.y, PU.w, PU.h, C.box)
+	if PU.kind == "asset" then
+		for i = 1, PU.n do
+			local y = PU.y + 2 + (i - 1) * CH
+			if i == PU.sel then
+				CF:rect(PU.x, y, PU.w, CH, C.bar)
+			end
+			local kind = PU.kinds[i]
+			CF:text(kind, PU.x + 3, y + 1, C.hint, true)
+			CF:text(PU.items[i], PU.x + 5 * CW, y + 1, C[kind], true)
+		end
+		return
+	end
+	wheel_make()
+	local wx = PU.x + 4
+	local wy = PU.y + 4
+	CF:img(PU.wheel, wx, wy)
+	local r, g, b = hex_rgb(PU.color)
+	local h, s, v = rgb_hsv(r, g, b)
+	-- the brightness bar, in the colour's own hue
+	local bx = wx + PU.size + 4
+	for i = 0, 7 do
+		local lv = 1 - i / 7
+		local cr, cg, cb = hsv_rgb(h, s, lv)
+		local c = rgb_hex(cr, cg, cb, 3)
+		CF:rect(bx, wy + i * 8, 8, 8, c)
+	end
+	local my = wy + flr((1 - v) * (PU.size - 1))
+	CF:rect(bx - 1, my - 1, 10, 3, "FFF")
+	-- where this colour sits on the disc
+	local half = PU.size / 2
+	local ang = h * tau
+	local mx = wx + flr(half + cos(ang) * s * (half - 1))
+	local mz = wy + flr(half + sin(ang) * s * (half - 1))
+	CF:rect(mx - 2, mz - 2, 5, 5, "000")
+	CF:rect(mx - 1, mz - 1, 3, 3, "FFF")
+	CF:rect(bx, wy + PU.size - 8, 8, 8, PU.color)
+end
+
+-- The disc, drawn once: hue around, saturation out from the centre.
+function wheel_make()
+	if PU.wheel ~= nil then
+		return
+	end
+	local size = PU.size
+	local im = nimg(size, size)
+	im:clr()
+	local half = size / 2
+	for y = 0, size - 1 do
+		for x = 0, size - 1 do
+			local dx = x + 0.5 - half
+			local dy = y + 0.5 - half
+			local d = sqrt(dx * dx + dy * dy) / half
+			if d <= 1 then
+				local a = atan2(dy, dx) / tau
+				if a < 0 then
+					a = a + 1
+				end
+				local r, g, b = hsv_rgb(a, d, 1)
+				local c = rgb_hex(r, g, b, 3)
+				im:pixel(x, y, c)
+			end
+		end
+	end
+	PU.wheel = im
+end
+
+-- Keys the popup takes before the editor sees them.
+function hint_key(k, ctrl, shift)
+	if PU.kind ~= "asset" or PU.pin then
+		return false
+	end
+	if k == "tab" then
+		hint_accept()
+		return true
+	end
+	if ctrl and k == "n" then
+		PU.sel = PU.sel + 1
+		if PU.sel > PU.n then
+			PU.sel = 1
+		end
+		return true
+	end
+	if ctrl and k == "p" then
+		PU.sel = PU.sel - 1
+		if PU.sel < 1 then
+			PU.sel = PU.n
+		end
+		return true
+	end
+	return false
+end
+
+function hint_accept()
+	local name = PU.items[PU.sel]
+	if name == nil then
+		return
+	end
+	undo_mark("hint")
+	local line = B.lines[PU.line]
+	local a = line:sub(1, PU.s)
+	local b = line:sub(PU.e)
+	if PU.e > #line then
+		-- the string wasn't closed yet: close it with the quote it opened with
+		b = line:sub(PU.s, PU.s)
+	end
+	a = a .. name
+	B.lines[PU.line] = a .. b
+	E.cy = PU.line
+	E.cx = #a + 2
+	E.want = E.cx
+	PU.sel = 1
+	touch()
+	cursor_clamp()
+end
+
+function in_popup(px, py)
+	return PU.kind ~= nil and px >= PU.x and px < PU.x + PU.w and py >= PU.y and py < PU.y + PU.h
+end
+
+-- The pointer moved to canvas pixel (px, py), or off the pane (nil): show the
+-- wheel for a colour string under it, and keep it while the pointer is on it.
+function hint_hover(px, py)
+	if px == nil then
+		if PU.pin then
+			PU.pin = false
+			E.redraw = true
+		end
+		return
+	end
+	if PU.pin and in_popup(px, py) then
+		return
+	end
+	local col = px // CW - text_x() - GUT + E.left
+	local row = py // CH
+	local li = E.top + row - 1
+	local found = false
+	if row >= 1 and row <= E.body and li <= B.n and col >= 0 and E.file ~= nil then
+		local ext = HL.ext[li]
+		if ext ~= nil then
+			local line = B.lines[li]
+			local cx = col_from_disp(line, col)
+			for j = 1, HL.ecnt[li], 4 do
+				if ext[j + 2] == "hex" and cx >= ext[j] and cx < ext[j] + ext[j + 1] then
+					found = true
+					if not PU.pin or PU.line ~= li or PU.s ~= ext[j] then
+						PU.pin = true
+						PU.kind = "wheel"
+						PU.line = li
+						PU.s = ext[j]
+						PU.e = ext[j] + ext[j + 1] - 1
+						PU.color = ext[j + 3]
+						E.redraw = true
+					end
+				end
+			end
+		end
+	end
+	if not found and PU.pin then
+		PU.pin = false
+		E.redraw = true
+	end
+end
+
+-- A click on the popup. True when it took the click.
+function hint_click(px, py)
+	if not in_popup(px, py) then
+		return false
+	end
+	if PU.kind == "asset" then
+		local i = (py - PU.y - 2) // CH + 1
+		if i >= 1 and i <= PU.n then
+			PU.sel = i
+			hint_accept()
+		end
+		return true
+	end
+	local r, g, b = hex_rgb(PU.color)
+	local h, s, v = rgb_hsv(r, g, b)
+	local wx = PU.x + 4
+	local wy = PU.y + 4
+	local half = PU.size / 2
+	local dx = px + 0.5 - wx - half
+	local dy = py + 0.5 - wy - half
+	local d = sqrt(dx * dx + dy * dy) / half
+	if d <= 1 then
+		h = atan2(dy, dx) / tau
+		if h < 0 then
+			h = h + 1
+		end
+		s = d
+		if v < 0.05 then
+			v = 1
+		end
+	elseif px >= wx + PU.size + 2 then
+		v = 1 - (py - wy) / (PU.size - 1)
+		if v < 0 then
+			v = 0
+		end
+		if v > 1 then
+			v = 1
+		end
+	else
+		return true
+	end
+	local nr, ng, nb = hsv_rgb(h, s, v)
+	color_write(nr, ng, nb)
+	return true
+end
+
+-- Rewrite the popup's string as a new colour, keeping its form: the "#", the
+-- number of digits, and any alpha digits it carried.
+function color_write(r, g, b)
+	local line = B.lines[PU.line]
+	local body = line:sub(PU.s + 1, PU.e - 1)
+	local prefix = ""
+	if body:sub(1, 1) == "#" then
+		prefix = "#"
+		body = body:sub(2)
+	end
+	local n = #body
+	local out = ""
+	if n == 3 or n == 4 then
+		out = rgb_hex(r, g, b, 3)
+		if n == 4 then
+			out = out .. body:sub(4, 4)
+		end
+	else
+		out = rgb_hex(r, g, b, 6)
+		if n == 8 then
+			out = out .. body:sub(7, 8)
+		end
+	end
+	undo_mark("color")
+	local a = line:sub(1, PU.s)
+	local z = line:sub(PU.e)
+	a = a .. prefix
+	a = a .. out
+	B.lines[PU.line] = a .. z
+	PU.color = out
+	touch()
+end
+
+-- Colour maths. r, g, b, s, v are 0..1; h is 0..1 around the wheel.
+function hex_rgb(c)
+	local step = 1
+	if #c >= 6 then
+		step = 2
+	end
+	local out = { 0, 0, 0 }
+	for i = 0, 2 do
+		local d = c:sub(i * step + 1, i * step + 1)
+		local hi = C.hex[d]
+		if hi == nil then
+			hi = 0
+		end
+		if step == 2 then
+			local e = c:sub(i * 2 + 2, i * 2 + 2)
+			local lo = C.hex[e]
+			if lo == nil then
+				lo = 0
+			end
+			out[i + 1] = (hi * 16 + lo) / 255
+		else
+			out[i + 1] = hi / 15
+		end
+	end
+	return out[1], out[2], out[3]
+end
+
+function rgb_hex(r, g, b, digits)
+	local list = { r, g, b }
+	local out = ""
+	for i = 1, 3 do
+		local v = list[i]
+		if digits == 3 then
+			local n = flr(v * 15 + 0.5)
+			out = out .. C.hex[n]
+		else
+			local n = flr(v * 255 + 0.5)
+			out = out .. C.hex[n // 16]
+			out = out .. C.hex[n % 16]
+		end
+	end
+	return out
+end
+
+function rgb_hsv(r, g, b)
+	local max = r
+	if g > max then
+		max = g
+	end
+	if b > max then
+		max = b
+	end
+	local min = r
+	if g < min then
+		min = g
+	end
+	if b < min then
+		min = b
+	end
+	local d = max - min
+	local h = 0
+	if d > 0 then
+		if max == r then
+			h = ((g - b) / d) % 6
+		elseif max == g then
+			h = (b - r) / d + 2
+		else
+			h = (r - g) / d + 4
+		end
+		h = h / 6
+	end
+	local s = 0
+	if max > 0 then
+		s = d / max
+	end
+	return h, s, max
+end
+
+function hsv_rgb(h, s, v)
+	local i = flr(h * 6) % 6
+	local f = h * 6 - flr(h * 6)
+	local p = v * (1 - s)
+	local q = v * (1 - f * s)
+	local t = v * (1 - (1 - f) * s)
+	if i == 0 then
+		return v, t, p
+	elseif i == 1 then
+		return q, v, p
+	elseif i == 2 then
+		return p, v, t
+	elseif i == 3 then
+		return p, q, v
+	elseif i == 4 then
+		return t, p, v
+	end
+	return v, p, q
+end

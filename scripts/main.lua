@@ -1,55 +1,223 @@
--- Codex 3.0.0 "Artichoke"
-sky:fill('FF5')
+-- edit-chor: Petrichor64's source editor, an overlay over a running app.
+--
+-- main.lua owns the shared state tables and the frame: it waits for the app's
+-- camera, opens the pane, then each loop reads input, eases the pane, refreshes
+-- highlighting and redraws the canvas when something changed.
+--
+--   E   editor state: mode, focus, cursor, scroll, messages
+--   B   the buffer: lines and their count           (buf.lua)
+--   K   keyboard state and the shift map            (keys.lua)
+--   P   the 3D pane, its camera and dimming         (pane.lua)
+--   HL  tokens, problems and asset names            (hl.lua)
+--   PU  the popup: asset hints or the colour wheel  (hint.lua)
+--   F   the file list                               (files.lua)
+--   VI  vim mode state                              (vim.lua)
+--   G   the entity gizmo                            (gizmo.lua)
+--   C   colours                                     (draw.lua)
+
+CANVAS = "ec_canvas"
+CW = 8 -- cell width, the font's advance
+CH = 10 -- cell height
+COLS = 64
+TAB_W = 4
+SIDE_W = 22 -- columns the file list takes when it's open
+GUT = 5 -- gutter columns: line number and a space
+
+E = {}
+B = {}
+K = {}
+P = {}
+HL = {}
+PU = {}
+F = {}
+VI = {}
+G = {}
+C = {}
+
+function state_init()
+	E.frame = 0
+	E.ready = false
+	E.mode = "edit" -- "edit" or "vim"
+	E.focus = "files" -- "files", "text" or "gizmo"
+	E.side = true
+	E.file = nil
+	E.dirty = false
+	E.ver = 0
+	E.cy = 1
+	E.cx = 1
+	E.want = 1
+	E.top = 1
+	E.left = 0
+	E.msg = ""
+	E.msg_t = 0
+	E.redraw = true
+	E.paused = false
+	E.rows = 30
+	E.body = 28
+end
 
 function main()
-    example = make('example', rnd() * 3. - 1.5, 12, rnd() * 3. - 1.5)
+	state_init()
+	if app == nil then
+		gui:text("EDIT-CHOR RUNS AS AN OVERLAY: CHOR GAME --OVERLAY EDIT-CHOR", 8, 8, "FFF")
+		return
+	end
+	local front = { front = true }
+	attr(front)
+	colors_init()
+	keys_init()
+	buf_init()
+	hl_init()
+	hint_init()
+	vim_init()
+	gizmo_init()
+	files_init()
+end
 
-    local im = nimg(16, 16)
-    im:fill('00F')
-    tex('generated', im)
-    generated = make('generated', rnd() * 3. - 1.5, 10, rnd() * 3. - 1.5)
-    spin = 0
+function say(s)
+	E.msg = s
+	E.msg_t = 240
+	E.redraw = true
+end
 
-    for i = 0, 6 do
-        for j = 0, 6 do
-            local t = 'example'
-            if (j + i + 1) % 2 == 0 then
-                t = 'generated'
-            end
-            tile(t, i - 3, 9 + j, -3)
-        end
-    end
-
-    cam { pos = { 0, 0, 0 }, rot = { tau / 4, 0 } }
-    cout 'main runs once everything has loaded'
-    local back = nimg(1, 1)
-    back:fill('444')
-    tex('back',back)
-    -- the editor's 320x240 canvas, registered as 'canvas' (see edit.lua)
-    edit_init()
-    -- vertical 4x3 quad in the XZ plane (Z-up), centered, facing the camera down +y.
-    -- Explicit UVs: the quad form's estimated UVs fit the long side to 1 and would
-    -- crop a non-square canvas.
-    mod("canvasquad", {
-        t = "canvas",
-        q = { { -2, 0, -1.5 }, { 2, 0, -1.5 }, { 2, 0, 1.5 }, { -2, 0, 1.5 } },
-        u = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 0, 0 } },
-    })
-    pane=make("canvasquad", 0, 10, 0)
-    overlay=make("canvasquad", 0,- 0.1, 0)
-    pane.tex='back'
-    lot(pane,overlay)
-    -- pane.ry=tau*.1
-    pane.rz+=tau*.1
-    edit_attach(overlay, pane)
+-- The app's camera isn't known until it has drawn a frame, so the pane opens
+-- a few loops in.
+function boot_tick()
+	if E.frame < 3 then
+		return
+	end
+	local ok = pane_open()
+	if ok then
+		E.ready = true
+		files_load()
+		names_load()
+		local first = files_first_script()
+		if first ~= nil then
+			file_open(first)
+			E.focus = "text"
+			E.side = false
+		end
+		E.redraw = true
+	end
 end
 
 function loop()
-    example.x = example.x + rnd(-0.05, 0.05)
-    example.z = example.z + rnd(-0.05, 0.05)
-    spin = spin + 0.1
-    generated.z = generated.z + cos(spin) * .04
-    generated.x = generated.x + sin(spin) * .04
-    -- pane.rz+=0.01
-    edit_tick()
+	if app == nil then
+		return
+	end
+	E.frame = E.frame + 1
+	if E.ready == false then
+		boot_tick()
+		return
+	end
+	input_tick()
+	pane_tick()
+	gizmo_tick()
+	hl_tick()
+	if E.msg_t > 0 then
+		E.msg_t = E.msg_t - 1
+		if E.msg_t == 0 then
+			E.redraw = true
+		end
+	end
+	-- a slow tick as well, so the cursor blinks
+	if E.redraw or (E.frame % 20) == 0 then
+		draw_all()
+		tex(CANVAS, CV)
+		E.redraw = false
+	end
+	if TEST_HOOK ~= nil then
+		TEST_HOOK()
+	end
+end
+
+-- Keys that mean the same everywhere. True when the key was taken.
+function global_key(k, ctrl, shift)
+	if ctrl and k == "s" then
+		save_file()
+		return true
+	end
+	if (ctrl and k == "b") or k == "f2" then
+		side_toggle()
+		return true
+	end
+	if k == "f3" then
+		if E.mode == "edit" then
+			E.mode = "vim"
+			VI.ins = false
+			say("vim keys")
+		else
+			E.mode = "edit"
+			say("plain keys")
+		end
+		cursor_clamp()
+		return true
+	end
+	if k == "f4" then
+		gizmo_toggle()
+		return true
+	end
+	if k == "f8" then
+		E.paused = not E.paused
+		app.pause(E.paused)
+		if E.paused then
+			say("app paused")
+		else
+			say("app running")
+		end
+		return true
+	end
+	return false
+end
+
+function side_toggle()
+	if E.focus == "gizmo" then
+		return
+	end
+	if E.side and E.focus == "files" then
+		if E.file ~= nil then
+			E.side = false
+			E.focus = "text"
+		end
+	else
+		E.side = true
+		E.focus = "files"
+		files_load()
+	end
+	E.redraw = true
+end
+
+-- Every key press and every typed run of text comes through these two, from
+-- the keyboard (keys.lua) or from a test.
+function ed_key(k, ctrl, shift)
+	E.redraw = true
+	K.last = E.frame
+	if global_key(k, ctrl, shift) then
+		return
+	end
+	if E.focus == "gizmo" then
+		gizmo_key(k, ctrl, shift)
+	elseif E.focus == "files" then
+		files_key(k, ctrl, shift)
+	elseif hint_key(k, ctrl, shift) then
+		return
+	elseif E.mode == "vim" then
+		vim_key(k, ctrl, shift)
+	else
+		plain_key(k, ctrl, shift)
+	end
+end
+
+function ed_text(s)
+	E.redraw = true
+	K.last = E.frame
+	if E.focus ~= "text" then
+		return
+	end
+	if E.mode == "vim" then
+		vim_text(s)
+	else
+		undo_mark("type")
+		buf_insert(s)
+	end
 end
