@@ -168,7 +168,7 @@ function gizmo_select(id)
 		return
 	end
 	G.sel = e
-	G.src = source_find(e.asset, e.x, e.y, e.z)
+	G.src = source_find(e.asset, e.x, e.y, e.z, e)
 	gizmo_place()
 	gizmo_describe()
 end
@@ -317,7 +317,7 @@ function gizmo_commit()
 	if G.src ~= nil then
 		local ok = source_write(G.src, e.x, e.y, e.z)
 		if ok then
-			G.src = source_find(e.asset, e.x, e.y, e.z)
+			G.src = source_find(e.asset, e.x, e.y, e.z, e)
 		else
 			G.src = nil
 		end

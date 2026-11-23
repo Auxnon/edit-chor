@@ -6,9 +6,14 @@ what it does for the person using it; this file is for changing it.
 
 The engine is [Petrichor64](https://github.com/Auxnon/petrichor64), locally
 `~/projects/petrichor64`. Its AGENTS.md is the reference for writing Lua for
-the engine (the restricted silt style: calls hoisted out of argument lists, no
-anonymous functions, no table deletion), testing without a human, and the
+the engine, testing without a human, and the
 overlay `app.*` API. Read it first.
+
+The scripts here are in an older, restricted style (every call hoisted out of
+argument lists, no anonymous functions, no `table.remove`, string search by
+hand in `find_in`). silt needed that when they were written and no longer
+does; new code can be ordinary Lua, and old code can be simplified as it's
+touched.
 
 ## How it ships
 

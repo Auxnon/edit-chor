@@ -1,10 +1,12 @@
 -- Finding the source of an entity, and writing a move back into it (gizmo.lua).
 --
--- The engine can't say where a value came from: by the time an entity exists
--- its position is just three numbers. So the source is searched instead, for
--- `make("asset", x, y, z)` calls whose first three position arguments are
--- plain numbers. One whose numbers equal the entity's position is its origin,
--- provided it is the only one.
+-- By the time an entity exists its position is just three numbers, so the
+-- source is searched for `make("asset", x, y, z)` calls whose first three
+-- position arguments are plain numbers and equal the entity's position. The
+-- engine also stamps each entity with the file and line of the make() that
+-- created it (app.ents: file, line, col); when a matching call sits there it
+-- is the origin for certain. Without a stamp, or once the lines have moved,
+-- a match counts only if it is the only one.
 
 function fmt_num(v)
 	local n = flr(v * 1000 + 0.5)
@@ -93,7 +95,7 @@ function scan_line(line, file, li, out)
 			local close = find_in(line, q, i + 1)
 			if close ~= nil then
 				local asset = line:sub(i + 1, close - 1)
-				local rec = { file = file, line = li, asset = asset }
+				local rec = { file = file, line = li, asset = asset, at = at }
 				local ok = true
 				i = skip_blank(line, close + 1)
 				for k = 1, 3 do
@@ -127,9 +129,23 @@ function near(a, b)
 	return d < 0.0005 and d > -0.0005
 end
 
--- The one make() call that put `asset` at exactly (x, y, z), or nil.
-function source_find(asset, x, y, z)
+-- The file name of a path: "scripts/main.lua" -> "main.lua".
+function base_name(path)
+	local from = 1
+	for i = 1, #path do
+		if path:sub(i, i) == "/" then
+			from = i + 1
+		end
+	end
+	return path:sub(from)
+end
+
+-- The make() call that put `asset` at exactly (x, y, z), or nil. `e` is the
+-- entity from app.ents, for its stamp; it may be nil.
+function source_find(asset, x, y, z, e)
 	local found = nil
+	local stamped = nil
+	local gap = 0
 	local count = 0
 	local out = { n = 0 }
 	for f = 1, F.n do
@@ -162,7 +178,24 @@ function source_find(asset, x, y, z)
 		if r.asset == asset and near(r.v1, x) and near(r.v2, y) and near(r.v3, z) then
 			count = count + 1
 			found = r
+			if e ~= nil and e.file ~= nil and r.line == e.line then
+				local name = base_name(r.file)
+				if name == e.file then
+					-- two calls on the stamped line: the nearer column wins
+					local d = r.at - e.col
+					if d < 0 then
+						d = -d
+					end
+					if stamped == nil or d < gap then
+						stamped = r
+						gap = d
+					end
+				end
+			end
 		end
+	end
+	if stamped ~= nil then
+		return stamped
 	end
 	if count == 1 then
 		return found
