@@ -165,7 +165,7 @@ function hint_draw()
 	wheel_make()
 	local wx = PU.x + 4
 	local wy = PU.y + 4
-	CF:img(PU.wheel, wx, wy)
+	CF:blit(PU.wheel, wx, wy)
 	local r, g, b = hex_rgb(PU.color)
 	local h, s, v = rgb_hsv(r, g, b)
 	-- the brightness bar, in the colour's own hue
@@ -194,7 +194,7 @@ function wheel_make()
 		return
 	end
 	local size = PU.size
-	local im = nimg(size, size)
+	local im = img(size, size)
 	im:clr()
 	local half = size / 2
 	for y = 0, size - 1 do

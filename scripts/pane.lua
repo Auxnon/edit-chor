@@ -48,8 +48,8 @@ function pane_open()
 	E.body = rows - 2
 	P.w = COLS * CW
 	P.h = rows * CH
-	CV = nimg(P.w, P.h) -- the back plane: the page
-	CF = nimg(P.w, P.h) -- the front plane: letters on nothing
+	CV = img(P.w, P.h) -- the back plane: the page
+	CF = img(P.w, P.h) -- the front plane: letters on nothing
 	CV:rect(0, 0, P.w, P.h, "112")
 	CF:clr()
 	tex(CANVAS, CV)
@@ -142,7 +142,7 @@ function dither_init()
 	P.dimg = {}
 	local bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
 	for level = 0, P.dim_max do
-		local t = nimg(4, 4)
+		local t = img(4, 4)
 		t:clr()
 		for i = 0, 15 do
 			if bayer[i + 1] < level then
@@ -153,12 +153,12 @@ function dither_init()
 		end
 		local size = 4
 		while size < 256 do
-			local n = nimg(size * 2, size * 2)
+			local n = img(size * 2, size * 2)
 			n:clr()
-			n:img(t, 0, 0)
-			n:img(t, size, 0)
-			n:img(t, 0, size)
-			n:img(t, size, size)
+			n:blit(t, 0, 0)
+			n:blit(t, size, 0)
+			n:blit(t, 0, size)
+			n:blit(t, size, size)
 			t = n
 			size = size * 2
 		end

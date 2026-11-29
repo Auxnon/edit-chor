@@ -72,7 +72,7 @@ function gizmo_make()
 	end
 	G.made = true
 	for i = 1, 3 do
-		local im = nimg(2, 2)
+		local im = img(2, 2)
 		im:fill(G.col[i])
 		tex(G.tex[i], im)
 		local mesh = arrow_mesh(i, G.tex[i])
@@ -90,7 +90,7 @@ function gizmo_remake()
 		return
 	end
 	for i = 1, 3 do
-		local im = nimg(2, 2)
+		local im = img(2, 2)
 		im:fill(G.col[i])
 		tex(G.tex[i], im)
 		local mesh = arrow_mesh(i, G.tex[i])
