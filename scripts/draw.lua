@@ -2,7 +2,8 @@
 --
 -- CV is the back plane: the page, bars, line highlights and a dark shadow of
 -- every letter. CF is the front plane: cleared to nothing, then the letters in
--- their real colours, the cursor and the popups, which are what should float.
+-- their real colours and the cursor, which are what should float. The popup
+-- floats higher still, on a canvas of its own (hint.lua).
 -- put() writes a run of text to both. Coordinates are whole pixels throughout
 -- (the image calls read a float as a fraction of the image).
 
@@ -21,6 +22,13 @@ function colors_init()
 	C.err = "F55"
 	C.box = "1D1D30"
 	C.edge = "445"
+	C.pop_on = "34345A"
+	C.ribbon = { "F76", "FA4", "FE8", "8E9", "5CF", "E7F" }
+	-- the face in the title bar, by how things stand
+	C.face_ok = "8E9"
+	C.face_busy = "FE8"
+	C.face_bad = "F76"
+	C.face_nap = "7CF"
 	-- by token kind, as app.lex numbers them
 	C.kind = {
 		"7CF", -- keyword
@@ -121,19 +129,30 @@ function draw_all()
 		put("no file open: f2 lists the app's files", 16, CH * 3, C.hint)
 	end
 	draw_status()
+	corners()
 	hint_draw()
 	tex("ec_front", CF)
 end
 
 function draw_title()
 	CV:rect(0, 0, P.w, CH, C.bar)
+	-- a ribbon under the title, one stripe per colour the editor speaks in
+	local n = #C.ribbon
+	local seg = P.w // n
+	for i = 1, n do
+		CV:rect((i - 1) * seg, CH - 1, seg + 1, 1, C.ribbon[i])
+	end
 	local name = E.file
 	if name == nil then
 		name = "edit-chor"
 	end
-	put(name, 4, 1, C.text)
+	-- a face that says how things stand, then the file
+	local face, fc = mood()
+	put(face, 4, 1, fc)
+	local nx = 4 + (#face + 1) * CW
+	put(name, nx, 1, C.text)
 	if E.dirty then
-		put("*", 4 + (#name + 1) * CW, 1, C.dirty)
+		put("*", nx + (#name + 1) * CW, 1, C.dirty)
 	end
 	local right = "EDIT"
 	if E.mode == "vim" then
@@ -147,6 +166,29 @@ function draw_title()
 		right = "PAUSED  " .. right
 	end
 	put(right, P.w - (#right + 1) * CW, 1, C.pick)
+end
+
+-- The editor's mood: asleep while the app is paused, worried over a problem,
+-- busy with unsaved changes, otherwise content. It blinks now and then.
+function mood()
+	if E.paused then
+		return "(-.-)z", C.face_nap
+	end
+	local bad = false
+	for _ in pairs(HL.problem) do
+		bad = true
+		break
+	end
+	if bad then
+		return "(>_<)", C.face_bad
+	end
+	if E.dirty then
+		return "(o_o)", C.face_busy
+	end
+	if (E.frame // 20) % 9 == 0 then
+		return "(-_-)", C.face_ok
+	end
+	return "(^_^)", C.face_ok
 end
 
 function draw_status()
@@ -327,4 +369,23 @@ function swatch(cc, n, col, tx, y0, color)
 	local x = tx + (i - 1) * CW
 	CF:rect(x + 1, y0 + 1, CW - 2, CH - 2, color)
 	CV:rect(x, y0, CW, CH, "000")
+end
+
+-- Round the page: clear the corner pixels of both canvases, so the app shows
+-- through where a sharp corner would be.
+function corners()
+	local cut = { 5, 3, 2, 1, 1 }
+	for i = 1, #cut do
+		local n = cut[i]
+		local y = i - 1
+		local yb = P.h - i
+		CV:rect(0, y, n, 1, "0000")
+		CV:rect(P.w - n, y, n, 1, "0000")
+		CV:rect(0, yb, n, 1, "0000")
+		CV:rect(P.w - n, yb, n, 1, "0000")
+		CF:rect(0, y, n, 1, "0000")
+		CF:rect(P.w - n, y, n, 1, "0000")
+		CF:rect(0, yb, n, 1, "0000")
+		CF:rect(P.w - n, yb, n, 1, "0000")
+	end
 end

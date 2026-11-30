@@ -34,10 +34,10 @@ scripts/buf.lua     the buffer: lines, cursor, insert/delete, undo, tab mapping
 scripts/keys.lua    keyboard repeat, the shift map, the pointer -> canvas pixel
 scripts/edit.lua    plain keys, the number/boolean bump, save
 scripts/vim.lua     vim keys and the : / command line
-scripts/pane.lua    the two planes, the camera, the dither scrim, pointer maths
+scripts/pane.lua    the two planes, the popup's bubble, the camera, the dither scrim, pointer maths
 scripts/draw.lua    drawing both canvases: text, gutter, bars, swatches, cursor
 scripts/hl.lua      tokens (app.lex), problems (app.lint), what strings name
-scripts/hint.lua    the popup: asset hints and the colour wheel
+scripts/hint.lua    the popup, on its own canvas (CP): asset hints and the colour wheel
 scripts/files.lua   the file list
 scripts/gizmo.lua   move mode: selecting, arrows, dragging
 scripts/source.lua  finding an entity's make() call and writing a move into it
@@ -68,6 +68,15 @@ scripts/source.lua  finding an entity's make() call and writing a move into it
 - **Everything the buffer does goes through `ed_key` / `ed_text`** (main.lua),
   and the pointer through `mouse_click` / `MOUSE_FAKE`, so a test drives the
   same code the keyboard does.
+
+- **The popup isn't on the pane.** It is drawn on `CP` and shown on the
+  bubble (`P.pop`), which moves every frame. `PU.x`, `PU.y` are still pane
+  pixels (where it would lie flat); a pointer ray is tested against the bubble
+  first (`pop_hit`) and answers in that same space. `pop_point` is its
+  inverse; check any change to the bubble's motion against `app.pick(true,
+  ...)`, which must name the same `ec_pop` texel.
+- **Clear pixels are real holes.** `image:rect(..., "0000")` writes alpha 0,
+  and the planes skip those texels: the page's round corners are made so.
 
 ## Testing
 

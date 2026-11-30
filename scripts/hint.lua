@@ -1,7 +1,13 @@
 -- The popup under the cursor: asset names while typing a string a command
 -- will look up, or a colour wheel for a string that is a colour.
 --
--- Asset hints: tab takes the chosen one, ctrl+n / ctrl+p move the choice.
+-- It is drawn on its own canvas, CP, shown on the bubble: a plane in front of
+-- both of the pane's (pane.lua). PU.x, PU.y stay in the pane's pixels, where
+-- the popup would sit if it lay flat; BX, BY are the same corner on CP. What
+-- it leaves on the pane itself is its shadow.
+--
+-- Asset hints: tab takes the chosen one, ctrl+n / ctrl+p move the choice, and
+-- so does resting the pointer on a name.
 -- The wheel shows for the colour string the cursor is in, or the one the
 -- pointer is over; clicking the disc sets hue and saturation, the bar beside
 -- it sets brightness, and the string is rewritten in the form it had.
@@ -123,6 +129,9 @@ function hint_place()
 			end
 		end
 		PU.w = (longest + 6) * CW
+		if PU.w > P.pw - 4 then
+			PU.w = P.pw - 4
+		end
 		PU.h = PU.n * CH + 4
 	else
 		PU.w = PU.size + 24
@@ -148,44 +157,63 @@ function hint_draw()
 	if PU.kind == nil then
 		return
 	end
-	CF:rect(PU.x - 1, PU.y - 1, PU.w + 2, PU.h + 2, C.edge)
-	CF:rect(PU.x, PU.y, PU.w, PU.h, C.box)
+	if PU.w > P.pw - 4 then
+		PU.w = P.pw - 4
+	end
+	-- a shadow on the letters, every other row so they show through
+	for y = PU.y + 5, PU.y + PU.h + 3, 2 do
+		CF:rect(PU.x + 5, y, PU.w, 1, "000")
+	end
+	CP:clr()
+	local bx = (P.pw - PU.w) // 2
+	local by = (P.ph - PU.h) // 2
+	-- the rim takes the colour of what the popup is about
+	local rim = C.edge
+	if PU.kind == "asset" then
+		rim = C[PU.kinds[PU.sel]]
+	else
+		rim = PU.color
+	end
+	CP:rrect(bx - 2, by - 2, PU.w + 4, PU.h + 4, 4, rim)
+	CP:rrect(bx - 1, by - 1, PU.w + 2, PU.h + 2, 3, C.box)
 	if PU.kind == "asset" then
 		for i = 1, PU.n do
-			local y = PU.y + 2 + (i - 1) * CH
-			if i == PU.sel then
-				CF:rect(PU.x, y, PU.w, CH, C.bar)
-			end
+			local y = by + 2 + (i - 1) * CH
 			local kind = PU.kinds[i]
-			CF:text(kind, PU.x + 3, y + 1, C.hint, true)
-			CF:text(PU.items[i], PU.x + 5 * CW, y + 1, C[kind], true)
+			if i == PU.sel then
+				CP:rrect(bx + 1, y, PU.w - 2, CH, 2, C.pop_on)
+				CP:text(">", bx + 3, y + 1, C[kind], true)
+			end
+			CP:text(kind, bx + 3 + CW, y + 1, C.hint, true)
+			CP:text(PU.items[i], bx + 5 * CW, y + 1, C[kind], true)
 		end
+		tex("ec_pop", CP)
 		return
 	end
 	wheel_make()
-	local wx = PU.x + 4
-	local wy = PU.y + 4
-	CF:blit(PU.wheel, wx, wy)
+	local wx = bx + 4
+	local wy = by + 4
+	CP:blit(PU.wheel, wx, wy)
 	local r, g, b = hex_rgb(PU.color)
 	local h, s, v = rgb_hsv(r, g, b)
 	-- the brightness bar, in the colour's own hue
-	local bx = wx + PU.size + 4
+	local barx = wx + PU.size + 4
 	for i = 0, 7 do
 		local lv = 1 - i / 7
 		local cr, cg, cb = hsv_rgb(h, s, lv)
 		local c = rgb_hex(cr, cg, cb, 3)
-		CF:rect(bx, wy + i * 8, 8, 8, c)
+		CP:rect(barx, wy + i * 8, 8, 8, c)
 	end
 	local my = wy + flr((1 - v) * (PU.size - 1))
-	CF:rect(bx - 1, my - 1, 10, 3, "FFF")
+	CP:rect(barx - 1, my - 1, 10, 3, "FFF")
 	-- where this colour sits on the disc
 	local half = PU.size / 2
 	local ang = h * tau
 	local mx = wx + flr(half + cos(ang) * s * (half - 1))
 	local mz = wy + flr(half + sin(ang) * s * (half - 1))
-	CF:rect(mx - 2, mz - 2, 5, 5, "000")
-	CF:rect(mx - 1, mz - 1, 3, 3, "FFF")
-	CF:rect(bx, wy + PU.size - 8, 8, 8, PU.color)
+	CP:rect(mx - 2, mz - 2, 5, 5, "000")
+	CP:rect(mx - 1, mz - 1, 3, 3, "FFF")
+	tex("ec_pop", CP)
 end
 
 -- The disc, drawn once: hue around, saturation out from the centre.
@@ -280,6 +308,15 @@ function hint_hover(px, py)
 		return
 	end
 	if PU.pin and in_popup(px, py) then
+		return
+	end
+	-- over the list of names: the one under the pointer becomes the choice
+	if PU.kind == "asset" and in_popup(px, py) then
+		local i = (py - PU.y - 2) // CH + 1
+		if i >= 1 and i <= PU.n and i ~= PU.sel then
+			PU.sel = i
+			E.redraw = true
+		end
 		return
 	end
 	local col = px // CW - text_x() - GUT + E.left
