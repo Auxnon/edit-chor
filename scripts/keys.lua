@@ -118,6 +118,20 @@ function mouse_tick()
 		wheel(scroll)
 	end
 	local px, py = pane_pixel(m)
+	if m.px == nil and m.vx ~= nil then
+		-- the bubble floats in front of the pane: a ray that meets it lands there
+		local qx, qy = pop_hit(P.v.x, P.v.y, P.v.z, m.vx, m.vy, m.vz)
+		if qx ~= nil then
+			px = qx
+			py = qy
+		end
+	end
+	if E.leaving then
+		if click and px ~= nil then
+			leave_click(px, py)
+		end
+		return
+	end
 	if px == nil then
 		hint_hover(nil, nil)
 		return

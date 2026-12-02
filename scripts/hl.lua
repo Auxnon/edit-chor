@@ -31,11 +31,12 @@ function hl_init()
 	HL.list_n = 0
 	-- commands whose strings name an asset, and what kind they may name
 	HL.asset = {
-		make = "any", tile = "any", gtile = "any", ftile = "any", anim = "tex",
-		gimg = "tex", gmod = "mod", smpl = "snd", asset = "any",
+		make = "any", tile = "any", ray = "any", anim = "tex",
+		smpl = "snd", asset = "any",
 	}
-	-- commands whose string defines a name rather than using one
-	HL.define = { tex = "tex", mod = "mod" }
+	-- commands whose string defines a name rather than using one (`tex` and
+	-- `mod` read by name too, so a name they don't know is left alone)
+	HL.define = { tex = "tex", mod = "mod", img = "tex" }
 	-- commands and fields whose strings are colours
 	HL.color = {
 		fill = true, rect = true, rrect = true, line = true, text = true,

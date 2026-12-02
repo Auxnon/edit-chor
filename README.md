@@ -7,8 +7,14 @@ app's scripts while it runs. Saving reloads only the functions you changed, so
 the app keeps its state.
 
 The pane is two planes a hair apart: an opaque page behind, the letters alone
-in front. It rests turned slightly away on the right, and the pointer still
-lands exactly where you click.
+in front. It swings in a little too far, settles turned slightly away on the
+right and keeps breathing there. Popups ride a third plane, the bubble, which
+springs out in front of the letters and rocks on two axes, so the perspective
+never draws it quite the same twice. The pointer still lands exactly where
+you click, on the pane and on the bubble.
+
+The face in the title bar says how things stand: `(^_^)` all saved, `(o_o)`
+unsaved changes, `(>_<)` a problem in the file, `(-.-)z` the app is paused.
 
 ## Keys
 
@@ -19,7 +25,7 @@ lands exactly where you click.
 | F3 | switch between plain keys and vim keys |
 | F4 | move mode: drag the app's entities (below) |
 | F8 | pause or resume the app |
-| Ctrl+E | close |
+| Ctrl+E | put away, and bring back as it was (`:q` closes) |
 
 **Plain keys:** arrows, home/end, page up/down, Ctrl+left/right by word,
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D deletes the line, Ctrl+up / Ctrl+down
@@ -37,10 +43,10 @@ place (`0.05` becomes `0.06`), and flip `true` / `false`.
   language server uses), and problems show in the gutter and the status line
   without running anything.
 - **Asset names.** A string passed to a command that looks something up
-  (`make`, `tile`, `gimg`, `smpl`, ...) is coloured by what it names in the
+  (`make`, `tile`, `hit.ray`, `smpl`, ...) is coloured by what it names in the
   running app: green a texture, violet a model, orange a sound. One that names
   nothing is underlined red. While you type such a string a list of matching
-  names appears: Tab takes one, Ctrl+N / Ctrl+P move through it.
+  names appears: Tab takes one, Ctrl+N / Ctrl+P or the pointer move through it.
 - **Colours.** A colour string (`sky:fill('35A')`) wears its colour on its
   quotes. Put the cursor in it, or the pointer on it, for a colour wheel: click
   the disc for hue and saturation, the bar for brightness, and the string is

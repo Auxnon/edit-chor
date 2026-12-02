@@ -6,11 +6,67 @@
 -- text has depth as the pane turns. Both hang off one parent, the scrim: a
 -- screen-filling sheet behind them that faces the camera exactly, whose
 -- dithered black is what dims the app. The planes swing in from the left about
--- the screen's vertical axis and rest turned P.tilt, right edge away.
+-- the screen's vertical axis, a little too far, and settle turned P.tilt, right
+-- edge away, where they keep breathing by a hair.
+--
+-- A third plane, the bubble, carries the popup (hint.lua). It floats nearer
+-- the camera than the letters and never sits square to the page: it springs
+-- out when the popup shows and keeps rocking on two axes, so the perspective
+-- bends it a little differently every moment. pop_hit follows it exactly.
 --
 -- The scene is drawn through this overlay's own camera (app.drive), a copy of
 -- the app's at the moment of opening, so the pane stays put whatever the app's
 -- camera does meanwhile.
+
+-- A phone or tablet: the pane takes nearly all of the screen the system and
+-- the gear leave, with as many columns as stay readable in a hand. Sets COLS,
+-- P.hw, P.up and P.tilt, and returns the rows.
+function pane_fit(s, kx, ky)
+	local scale = s.scale
+	if scale == nil or scale <= 0 then
+		scale = 1
+	end
+	local edge = 0.012
+	local left = s.inset.left / s.w
+	local right = s.inset.right / s.w
+	local side = left
+	if right > side then
+		side = right
+	end
+	local top = s.inset.top / s.h + edge
+	-- the gear and its strip sit at the bottom, a finger tall
+	local bottom = (s.inset.bottom + GEAR_DP * scale) / s.h + edge
+	local fw = 0.5 - side - edge
+	local fh = (1 - top - bottom) / 2
+	P.tilt = 0.07
+	-- the near edge of the turned pane comes out bigger, both ways: leave
+	-- room for it
+	local near = 1 - fw / kx * sin(P.tilt)
+	fh = fh * near
+	fw = fw * near
+	local cols = flr(fw * 2 * s.w / scale / LETTER_DP)
+	if cols > WIDE_COLS then
+		cols = WIDE_COLS
+	end
+	if cols < 32 then
+		cols = 32
+	end
+	-- rows that keep the canvas's pixels square on the screen
+	local fit = fh * s.h * cols * CW / (fw * s.w * CH)
+	local rows = flr(fit)
+	if rows < 12 then
+		-- a wide, short screen: narrower, so twelve rows still fit
+		fw = fw * fit / 12
+		rows = 12
+	end
+	if rows > 90 then
+		rows = 90
+	end
+	COLS = cols
+	P.hw = fw / kx
+	P.up = (bottom - top) / 2 / ky
+	return rows
+end
 
 function pane_open()
 	local v = app.view()
@@ -33,28 +89,6 @@ function pane_open()
 	P.r = { sy, -cy, 0 }
 	P.u = { -cy * sp, -sy * sp, cp }
 
-	-- the canvases take the window's shape, so the pane can fill it evenly
-	local aspect = gui.h / gui.w
-	-- a little flatter than the window: the near edge of a turned pane is
-	-- taller on screen than its middle
-	local rows = flr(COLS * CW * aspect * 0.88 / CH)
-	if rows < 20 then
-		rows = 20
-	end
-	if rows > 50 then
-		rows = 50
-	end
-	E.rows = rows
-	E.body = rows - 2
-	P.w = COLS * CW
-	P.h = rows * CH
-	CV = nimg(P.w, P.h) -- the back plane: the page
-	CF = nimg(P.w, P.h) -- the front plane: letters on nothing
-	CV:rect(0, 0, P.w, P.h, "112")
-	CF:clr()
-	tex(CANVAS, CV)
-	tex("ec_front", CF)
-
 	-- How big is a world unit on screen, at the pane's distance? Ask the
 	-- engine rather than assume a field of view.
 	P.dist = 1.0
@@ -71,9 +105,46 @@ function pane_open()
 	if pu ~= nil and pu.y < 0.5 then
 		ky = (0.5 - pu.y) / 0.1
 	end
-	P.hw = 0.45 / kx -- 90% of the screen across
+
+	-- the canvases take the window's shape, so the pane can fill it evenly
+	local aspect = gui.h / gui.w
+	local s = attr()
+	if s ~= nil and s.w > 0 then
+		-- the window itself: the gui may not have taken its shape yet
+		aspect = s.h / s.w
+	end
+	P.touch = s ~= nil and s.touch == true
+	P.tilt = 0.15
+	P.up = 0 -- how far above the middle of the view the pane sits
+	local rows
+	if P.touch then
+		rows = pane_fit(s, kx, ky)
+	else
+		COLS = WIDE_COLS
+		-- a little flatter than the window: the near edge of a turned pane is
+		-- taller on screen than its middle
+		rows = flr(COLS * CW * aspect * 0.88 / CH)
+		if rows < 20 then
+			rows = 20
+		end
+		if rows > 50 then
+			rows = 50
+		end
+		P.hw = 0.45 / kx -- 90% of the screen across
+	end
+	E.rows = rows
+	E.body = rows - 2
+	P.w = COLS * CW
+	P.h = rows * CH
+	CV = img(P.w, P.h) -- the back plane: the page
+	CF = img(P.w, P.h) -- the front plane: letters on nothing
+	CV:rect(0, 0, P.w, P.h, "112")
+	CF:clr()
+	tex(CANVAS, CV)
+	tex("ec_front", CF)
+
 	P.hh = P.hw * kx / ky * (P.h / P.w) / aspect
-	if P.hh > 0.47 / ky then
+	if not P.touch and P.hh > 0.47 / ky then
 		P.hh = 0.47 / ky
 	end
 
@@ -113,17 +184,44 @@ function pane_open()
 	P.scrim.rz = v.yaw - tau / 4
 	P.scrim.rx = v.pitch
 
-	P.back = make("ec_pane", 0, -P.gap, 0)
+	P.back = make("ec_pane", 0, -P.gap, P.up)
 	P.back.unlit = true
 	P.back.scale = 1 / big
 	lot(P.scrim, P.back)
 	P.lift = 0.006 -- how far the letters float off the page
-	P.front = make("ec_glass", 0, -P.gap - P.lift, 0)
+	P.front = make("ec_glass", 0, -P.gap - P.lift, P.up)
 	P.front.unlit = true
 	P.front.scale = 1 / big
 	lot(P.scrim, P.front)
 
-	P.tilt = 0.15
+	-- the bubble: the popup's own canvas and plane. Its pixels are the size of
+	-- the pane's, so a popup is drawn the same and only lifted.
+	P.pw = 256
+	P.ph = 96
+	CP = img(P.pw, P.ph)
+	CP:clr()
+	tex("ec_pop", CP)
+	local bw = flr(P.hw * P.pw / P.w * big * 16 + 0.5) / 16
+	local bh = flr(P.hh * P.ph / P.h * big * 16 + 0.5) / 16
+	P.bw = bw / big
+	P.bh = bh / big
+	local bquad = { { -bw, 0, -bh }, { bw, 0, -bh }, { bw, 0, bh }, { -bw, 0, bh } }
+	P.mesh_pop = { t = "ec_pop", q = bquad, u = uv }
+	mod("ec_bubble", P.mesh_pop)
+	P.pop = make("ec_bubble", 0, -P.gap - P.lift, 0)
+	P.pop.unlit = true
+	P.pop.scale = 0.0001
+	lot(P.scrim, P.pop)
+	P.big = big
+	P.pop_lift = 0.035 -- how far the bubble floats off the letters
+	P.pop_s = 0 -- how far out it has sprung: 0 hidden, 1 full size
+	P.pop_v = 0
+	P.pop_cx = 0 -- the pane pixel under the bubble's centre
+	P.pop_cy = 0
+	P.pop_c = { 0, 0, 0 }
+	P.pop_a = 0
+	P.pop_b = 0
+
 	P.gen = 0
 	P.names_at = 0
 	P.t = 0
@@ -142,7 +240,7 @@ function dither_init()
 	P.dimg = {}
 	local bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
 	for level = 0, P.dim_max do
-		local t = nimg(4, 4)
+		local t = img(4, 4)
 		t:clr()
 		for i = 0, 15 do
 			if bayer[i + 1] < level then
@@ -153,12 +251,12 @@ function dither_init()
 		end
 		local size = 4
 		while size < 256 do
-			local n = nimg(size * 2, size * 2)
+			local n = img(size * 2, size * 2)
 			n:clr()
-			n:img(t, 0, 0)
-			n:img(t, size, 0)
-			n:img(t, 0, size)
-			n:img(t, size, size)
+			n:blit(t, 0, 0)
+			n:blit(t, size, 0)
+			n:blit(t, 0, size)
+			n:blit(t, size, size)
 			t = n
 			size = size * 2
 		end
@@ -169,14 +267,18 @@ end
 -- Put the planes where P.t (0 swung away, 1 open) says.
 function pane_place()
 	local e = 1 - P.t
-	e = 1 - e * e * e -- ease out
-	P.ang = -1.4 + (P.tilt + 1.4) * e
-	P.x = -P.hw * 1.8 * (1 - e)
+	local flat = 1 - e * e * e -- ease out
+	-- the swing goes past its rest and comes back
+	local back = 1 - e * e * e + 1.1 * e * e * (1 - e)
+	-- and once open the pane breathes: a hair of turn, slowly
+	local breath = sin(E.frame * 0.017) * 0.011 * flat
+	P.ang = -1.4 + (P.tilt + 1.4) * back + breath
+	P.x = -P.hw * 1.8 * (1 - flat)
 	P.back.rz = P.ang
 	P.back.x = P.x
 	P.front.rz = P.ang
 	P.front.x = P.x
-	local level = flr(e * P.dim_max + 0.5)
+	local level = flr(flat * P.dim_max + 0.5)
 	if level ~= P.level then
 		P.level = level
 		-- the same texture name, repainted: the scrim's uvs stay valid
@@ -191,19 +293,133 @@ function pane_tick()
 		names_load()
 	end
 	local d = P.goal - P.t
-	if d == 0 then
-		return
-	end
 	if d > -0.004 and d < 0.004 then
 		P.t = P.goal
 	else
 		P.t = P.t + d * 0.14
 	end
 	pane_place()
+	pop_tick()
 	if P.closing and P.t < 0.02 then
 		app.drive(false)
 		app.close()
 	end
+end
+
+-- The bubble, each frame: sprung out or in, rocked, and set over the popup.
+-- Its place is worked out in the scrim's frame (x right, y away, z up), the
+-- same numbers pop_hit turns back into a pixel.
+function pop_tick()
+	local want = 0
+	if PU.kind ~= nil and P.t > 0.9 and E.focus ~= "gizmo" then
+		want = 1
+	end
+	-- a loose spring: it overshoots a little and settles
+	P.pop_v = (P.pop_v + (want - P.pop_s) * 0.2) * 0.7
+	P.pop_s = P.pop_s + P.pop_v
+	if want == 0 and P.pop_s < 0.02 then
+		P.pop_s = 0
+		P.pop_v = 0
+		P.pop.scale = 0.0001
+		return
+	end
+	local s = P.pop_s
+	if s < 0.02 then
+		s = 0.02
+	end
+	if PU.kind ~= nil then
+		-- the canvas holds the popup centred, so its centre is the popup's
+		P.pop_cx = PU.x + PU.w / 2
+		P.pop_cy = PU.y + PU.h / 2
+	end
+	local t = E.frame
+	local lean = (1 - s) * 0.7 -- it swings square as it arrives
+	P.pop_a = P.ang + sin(t * 0.043) * 0.075 + lean
+	P.pop_b = sin(t * 0.031 + 1.3) * 0.06 - lean * 0.5
+	local ca = cos(P.ang)
+	local sa = sin(P.ang)
+	local lx = (P.pop_cx / P.w * 2 - 1) * P.hw
+	local lz = (1 - P.pop_cy / P.h * 2) * P.hh
+	local lift = P.pop_lift * s
+	local c = P.pop_c
+	c[1] = P.x + ca * lx + sa * lift
+	c[2] = -P.gap - P.lift + sa * lx - ca * lift
+	c[3] = lz + P.up
+	P.pop.x = c[1]
+	P.pop.y = c[2]
+	P.pop.z = c[3]
+	P.pop.rz = P.pop_a
+	P.pop.rx = P.pop_b
+	P.pop.scale = s / P.big
+end
+
+-- The bubble's centre and its two axes (across, up) in world units.
+function pop_frame()
+	local ca = cos(P.pop_a)
+	local sa = sin(P.pop_a)
+	local cb = cos(P.pop_b)
+	local sb = sin(P.pop_b)
+	-- the entity turns about its own up by a, then about the scrim's right by b
+	local e = { ca, sa * cb, sa * sb }
+	local w = { 0, -sb, cb }
+	local r = P.r
+	local f = P.f
+	local u = P.u
+	local d = P.dist + P.gap
+	local c = P.pop_c
+	local out = {}
+	for i = 1, 3 do
+		out[i] = P.v[POP_AXIS[i]] + f[i] * d + r[i] * c[1] + f[i] * c[2] + u[i] * c[3]
+		out[i + 3] = r[i] * e[1] + f[i] * e[2] + u[i] * e[3]
+		out[i + 6] = r[i] * w[1] + f[i] * w[2] + u[i] * w[3]
+	end
+	return out
+end
+
+POP_AXIS = { "x", "y", "z" }
+
+-- Where a ray meets the bubble, as the pane pixel the popup thinks in (its
+-- PU.x, PU.y space), or nil when it misses the popup or none is showing.
+function pop_hit(ox, oy, oz, dx, dy, dz)
+	if PU.kind == nil or P.pop_s < 0.5 then
+		return nil
+	end
+	local m = pop_frame()
+	-- the normal: across x up
+	local nx = m[5] * m[9] - m[6] * m[8]
+	local ny = m[6] * m[7] - m[4] * m[9]
+	local nz = m[4] * m[8] - m[5] * m[7]
+	local dn = dx * nx + dy * ny + dz * nz
+	if dn < 0.000001 and dn > -0.000001 then
+		return nil
+	end
+	local t = ((m[1] - ox) * nx + (m[2] - oy) * ny + (m[3] - oz) * nz) / dn
+	if t <= 0 then
+		return nil
+	end
+	local hx = ox + dx * t - m[1]
+	local hy = oy + dy * t - m[2]
+	local hz = oz + dz * t - m[3]
+	local lx = hx * m[4] + hy * m[5] + hz * m[6]
+	local lz = hx * m[7] + hy * m[8] + hz * m[9]
+	-- canvas pixels from the centre, then into the pane's pixel space
+	local qx = lx / (P.bw * P.pop_s) * (P.pw / 2)
+	local qy = -lz / (P.bh * P.pop_s) * (P.ph / 2)
+	local px = flr(P.pop_cx + qx)
+	local py = flr(P.pop_cy + qy)
+	if not in_popup(px, py) then
+		return nil
+	end
+	return px, py
+end
+
+-- The world point of a popup pixel (in PU.x, PU.y space) on the bubble: the
+-- inverse of pop_hit, for tests.
+function pop_point(px, py)
+	local m = pop_frame()
+	local lx = (px + 0.5 - P.pop_cx) / (P.pw / 2) * P.bw * P.pop_s
+	local lz = -(py + 0.5 - P.pop_cy) / (P.ph / 2) * P.bh * P.pop_s
+	return m[1] + m[4] * lx + m[7] * lz, m[2] + m[5] * lx + m[8] * lz, m[3] + m[6] * lx + m[9] * lz
 end
 
 -- Reloading the app resets the engine's camera and drops every model, this
@@ -216,6 +432,7 @@ function pane_restore()
 	tex(CANVAS, CV)
 	tex("ec_front", CF)
 	tex("ec_dim", P.dimg[P.level])
+	tex("ec_pop", CP)
 	-- under new names: an entity given the name it already has keeps its old
 	-- model, mapped to where the textures used to be
 	P.gen = P.gen + 1
@@ -223,6 +440,9 @@ function pane_restore()
 	local back = "ec_pane" .. g
 	local front = "ec_glass" .. g
 	local scrim = "ec_scrim" .. g
+	local pop = "ec_bubble" .. g
+	mod(pop, P.mesh_pop)
+	P.pop.asset = pop
 	mod(back, P.mesh_back)
 	mod(front, P.mesh_front)
 	mod(scrim, P.mesh_scrim)
@@ -258,9 +478,9 @@ function pane_hit(ox, oy, oz, dx, dy, dz)
 	local nz = f[3] * ca - r[3] * sa
 	-- its centre: along the view by its distance, across by the swing's offset
 	local depth = P.dist - P.lift
-	local px = P.v.x + f[1] * depth + r[1] * P.x
-	local py = P.v.y + f[2] * depth + r[2] * P.x
-	local pz = P.v.z + f[3] * depth + r[3] * P.x
+	local px = P.v.x + f[1] * depth + r[1] * P.x + u[1] * P.up
+	local py = P.v.y + f[2] * depth + r[2] * P.x + u[2] * P.up
+	local pz = P.v.z + f[3] * depth + r[3] * P.x + u[3] * P.up
 	local dn = dx * nx + dy * ny + dz * nz
 	if dn < 0.000001 and dn > -0.000001 then
 		return nil
@@ -291,7 +511,7 @@ function pane_point(px, py)
 	local f = P.f
 	local u = P.u
 	local lx = ((px + 0.5) / P.w * 2 - 1) * P.hw
-	local lz = (1 - (py + 0.5) / P.h * 2) * P.hh
+	local lz = (1 - (py + 0.5) / P.h * 2) * P.hh + P.up
 	local depth = P.dist - P.lift
 	local x = P.v.x + f[1] * depth + r[1] * P.x + (r[1] * ca + f[1] * sa) * lx + u[1] * lz
 	local y = P.v.y + f[2] * depth + r[2] * P.x + (r[2] * ca + f[2] * sa) * lx + u[2] * lz

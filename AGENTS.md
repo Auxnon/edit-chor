@@ -39,10 +39,10 @@ scripts/buf.lua     the buffer: lines, cursor, insert/delete, undo, tab mapping
 scripts/keys.lua    keyboard repeat, the shift map, the pointer -> canvas pixel
 scripts/edit.lua    plain keys, the number/boolean bump, save
 scripts/vim.lua     vim keys and the : / command line
-scripts/pane.lua    the two planes, the camera, the dither scrim, pointer maths
+scripts/pane.lua    the two planes, the popup's bubble, the camera, the dither scrim, pointer maths
 scripts/draw.lua    drawing both canvases: text, gutter, bars, swatches, cursor
 scripts/hl.lua      tokens (app.lex), problems (app.lint), what strings name
-scripts/hint.lua    the popup: asset hints and the colour wheel
+scripts/hint.lua    the popup, on its own canvas (CP): asset hints and the colour wheel
 scripts/files.lua   the file list
 scripts/gizmo.lua   move mode: selecting, arrows, dragging
 scripts/source.lua  finding an entity's make() call and writing a move into it
@@ -74,6 +74,15 @@ scripts/source.lua  finding an entity's make() call and writing a move into it
   and the pointer through `mouse_click` / `MOUSE_FAKE`, so a test drives the
   same code the keyboard does.
 
+- **The popup isn't on the pane.** It is drawn on `CP` and shown on the
+  bubble (`P.pop`), which moves every frame. `PU.x`, `PU.y` are still pane
+  pixels (where it would lie flat); a pointer ray is tested against the bubble
+  first (`pop_hit`) and answers in that same space. `pop_point` is its
+  inverse; check any change to the bubble's motion against `app.pick(true,
+  ...)`, which must name the same `ec_pop` texel.
+- **Clear pixels are real holes.** `image:rect(..., "0000")` writes alpha 0,
+  and the planes skip those texels: the page's round corners are made so.
+
 ## Testing
 
 Copy `scripts/` into a scratch overlay folder, add a `zz_test.lua` defining
@@ -95,3 +104,25 @@ run: saving and move mode write into it.
 
 What a scripted test can't cover: real key focus, key repeat and the real
 mouse. Those need a hands-on check.
+
+## Touch layout
+
+`pane_open` asks `attr()` what kind of screen it is on. On a desktop the pane
+is `WIDE_COLS` columns over 90% of the window. On a phone or tablet
+(`attr().touch`) `pane_fit` picks the columns so a letter is at least
+`LETTER_DP` logical pixels wide, fills what the system bars (`attr().inset`)
+and the engine's gear (`GEAR_DP`) leave, and lifts the pane by `P.up` so it
+sits between them. `COLS` is therefore set at open, not a constant. The layout
+is not redone when the phone turns: close and open the editor. To try it on a
+desktop, run `CHOR_FORM=phone chor ...` in a phone-shaped window.
+
+## Sleeping, waking and being closed (`scripts/leave.lua`)
+
+Ctrl+E puts the editor to sleep in the engine and wakes it as it was; it no
+longer closes it. `:q` and friends still close it (`pane_close`, then
+`app.close()`). The engine calls `wake()` when the editor is shown again and
+after the app reloads under it: it rebuilds the pane's models (`pane_restore`).
+When the app is about to be dropped the engine calls `close()`; with unsaved
+changes it returns false and sets `E.leaving`, which draws a question over the
+pane and routes every key and click to `leave_key` / `leave_click`: save (then
+close), drop (close), or back (`app.stay()`).
