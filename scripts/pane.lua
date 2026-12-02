@@ -18,6 +18,56 @@
 -- the app's at the moment of opening, so the pane stays put whatever the app's
 -- camera does meanwhile.
 
+-- A phone or tablet: the pane takes nearly all of the screen the system and
+-- the gear leave, with as many columns as stay readable in a hand. Sets COLS,
+-- P.hw, P.up and P.tilt, and returns the rows.
+function pane_fit(s, kx, ky)
+	local scale = s.scale
+	if scale == nil or scale <= 0 then
+		scale = 1
+	end
+	local edge = 0.012
+	local left = s.inset.left / s.w
+	local right = s.inset.right / s.w
+	local side = left
+	if right > side then
+		side = right
+	end
+	local top = s.inset.top / s.h + edge
+	-- the gear and its strip sit at the bottom, a finger tall
+	local bottom = (s.inset.bottom + GEAR_DP * scale) / s.h + edge
+	local fw = 0.5 - side - edge
+	local fh = (1 - top - bottom) / 2
+	P.tilt = 0.07
+	-- the near edge of the turned pane comes out bigger, both ways: leave
+	-- room for it
+	local near = 1 - fw / kx * sin(P.tilt)
+	fh = fh * near
+	fw = fw * near
+	local cols = flr(fw * 2 * s.w / scale / LETTER_DP)
+	if cols > WIDE_COLS then
+		cols = WIDE_COLS
+	end
+	if cols < 32 then
+		cols = 32
+	end
+	-- rows that keep the canvas's pixels square on the screen
+	local fit = fh * s.h * cols * CW / (fw * s.w * CH)
+	local rows = flr(fit)
+	if rows < 12 then
+		-- a wide, short screen: narrower, so twelve rows still fit
+		fw = fw * fit / 12
+		rows = 12
+	end
+	if rows > 90 then
+		rows = 90
+	end
+	COLS = cols
+	P.hw = fw / kx
+	P.up = (bottom - top) / 2 / ky
+	return rows
+end
+
 function pane_open()
 	local v = app.view()
 	if v == nil then
@@ -39,28 +89,6 @@ function pane_open()
 	P.r = { sy, -cy, 0 }
 	P.u = { -cy * sp, -sy * sp, cp }
 
-	-- the canvases take the window's shape, so the pane can fill it evenly
-	local aspect = gui.h / gui.w
-	-- a little flatter than the window: the near edge of a turned pane is
-	-- taller on screen than its middle
-	local rows = flr(COLS * CW * aspect * 0.88 / CH)
-	if rows < 20 then
-		rows = 20
-	end
-	if rows > 50 then
-		rows = 50
-	end
-	E.rows = rows
-	E.body = rows - 2
-	P.w = COLS * CW
-	P.h = rows * CH
-	CV = img(P.w, P.h) -- the back plane: the page
-	CF = img(P.w, P.h) -- the front plane: letters on nothing
-	CV:rect(0, 0, P.w, P.h, "112")
-	CF:clr()
-	tex(CANVAS, CV)
-	tex("ec_front", CF)
-
 	-- How big is a world unit on screen, at the pane's distance? Ask the
 	-- engine rather than assume a field of view.
 	P.dist = 1.0
@@ -77,9 +105,46 @@ function pane_open()
 	if pu ~= nil and pu.y < 0.5 then
 		ky = (0.5 - pu.y) / 0.1
 	end
-	P.hw = 0.45 / kx -- 90% of the screen across
+
+	-- the canvases take the window's shape, so the pane can fill it evenly
+	local aspect = gui.h / gui.w
+	local s = attr()
+	if s ~= nil and s.w > 0 then
+		-- the window itself: the gui may not have taken its shape yet
+		aspect = s.h / s.w
+	end
+	P.touch = s ~= nil and s.touch == true
+	P.tilt = 0.15
+	P.up = 0 -- how far above the middle of the view the pane sits
+	local rows
+	if P.touch then
+		rows = pane_fit(s, kx, ky)
+	else
+		COLS = WIDE_COLS
+		-- a little flatter than the window: the near edge of a turned pane is
+		-- taller on screen than its middle
+		rows = flr(COLS * CW * aspect * 0.88 / CH)
+		if rows < 20 then
+			rows = 20
+		end
+		if rows > 50 then
+			rows = 50
+		end
+		P.hw = 0.45 / kx -- 90% of the screen across
+	end
+	E.rows = rows
+	E.body = rows - 2
+	P.w = COLS * CW
+	P.h = rows * CH
+	CV = img(P.w, P.h) -- the back plane: the page
+	CF = img(P.w, P.h) -- the front plane: letters on nothing
+	CV:rect(0, 0, P.w, P.h, "112")
+	CF:clr()
+	tex(CANVAS, CV)
+	tex("ec_front", CF)
+
 	P.hh = P.hw * kx / ky * (P.h / P.w) / aspect
-	if P.hh > 0.47 / ky then
+	if not P.touch and P.hh > 0.47 / ky then
 		P.hh = 0.47 / ky
 	end
 
@@ -119,12 +184,12 @@ function pane_open()
 	P.scrim.rz = v.yaw - tau / 4
 	P.scrim.rx = v.pitch
 
-	P.back = make("ec_pane", 0, -P.gap, 0)
+	P.back = make("ec_pane", 0, -P.gap, P.up)
 	P.back.unlit = true
 	P.back.scale = 1 / big
 	lot(P.scrim, P.back)
 	P.lift = 0.006 -- how far the letters float off the page
-	P.front = make("ec_glass", 0, -P.gap - P.lift, 0)
+	P.front = make("ec_glass", 0, -P.gap - P.lift, P.up)
 	P.front.unlit = true
 	P.front.scale = 1 / big
 	lot(P.scrim, P.front)
@@ -157,7 +222,6 @@ function pane_open()
 	P.pop_a = 0
 	P.pop_b = 0
 
-	P.tilt = 0.15
 	P.gen = 0
 	P.names_at = 0
 	P.t = 0
@@ -280,7 +344,7 @@ function pop_tick()
 	local c = P.pop_c
 	c[1] = P.x + ca * lx + sa * lift
 	c[2] = -P.gap - P.lift + sa * lx - ca * lift
-	c[3] = lz
+	c[3] = lz + P.up
 	P.pop.x = c[1]
 	P.pop.y = c[2]
 	P.pop.z = c[3]
@@ -414,9 +478,9 @@ function pane_hit(ox, oy, oz, dx, dy, dz)
 	local nz = f[3] * ca - r[3] * sa
 	-- its centre: along the view by its distance, across by the swing's offset
 	local depth = P.dist - P.lift
-	local px = P.v.x + f[1] * depth + r[1] * P.x
-	local py = P.v.y + f[2] * depth + r[2] * P.x
-	local pz = P.v.z + f[3] * depth + r[3] * P.x
+	local px = P.v.x + f[1] * depth + r[1] * P.x + u[1] * P.up
+	local py = P.v.y + f[2] * depth + r[2] * P.x + u[2] * P.up
+	local pz = P.v.z + f[3] * depth + r[3] * P.x + u[3] * P.up
 	local dn = dx * nx + dy * ny + dz * nz
 	if dn < 0.000001 and dn > -0.000001 then
 		return nil
@@ -447,7 +511,7 @@ function pane_point(px, py)
 	local f = P.f
 	local u = P.u
 	local lx = ((px + 0.5) / P.w * 2 - 1) * P.hw
-	local lz = (1 - (py + 0.5) / P.h * 2) * P.hh
+	local lz = (1 - (py + 0.5) / P.h * 2) * P.hh + P.up
 	local depth = P.dist - P.lift
 	local x = P.v.x + f[1] * depth + r[1] * P.x + (r[1] * ca + f[1] * sa) * lx + u[1] * lz
 	local y = P.v.y + f[2] * depth + r[2] * P.x + (r[2] * ca + f[2] * sa) * lx + u[2] * lz

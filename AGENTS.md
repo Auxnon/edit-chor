@@ -99,3 +99,25 @@ run: saving and move mode write into it.
 
 What a scripted test can't cover: real key focus, key repeat and the real
 mouse. Those need a hands-on check.
+
+## Touch layout
+
+`pane_open` asks `attr()` what kind of screen it is on. On a desktop the pane
+is `WIDE_COLS` columns over 90% of the window. On a phone or tablet
+(`attr().touch`) `pane_fit` picks the columns so a letter is at least
+`LETTER_DP` logical pixels wide, fills what the system bars (`attr().inset`)
+and the engine's gear (`GEAR_DP`) leave, and lifts the pane by `P.up` so it
+sits between them. `COLS` is therefore set at open, not a constant. The layout
+is not redone when the phone turns: close and open the editor. To try it on a
+desktop, run `CHOR_FORM=phone chor ...` in a phone-shaped window.
+
+## Sleeping, waking and being closed (`scripts/leave.lua`)
+
+Ctrl+E puts the editor to sleep in the engine and wakes it as it was; it no
+longer closes it. `:q` and friends still close it (`pane_close`, then
+`app.close()`). The engine calls `wake()` when the editor is shown again and
+after the app reloads under it: it rebuilds the pane's models (`pane_restore`).
+When the app is about to be dropped the engine calls `close()`; with unsaved
+changes it returns false and sets `E.leaving`, which draws a question over the
+pane and routes every key and click to `leave_key` / `leave_click`: save (then
+close), drop (close), or back (`app.stay()`).

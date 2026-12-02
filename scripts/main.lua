@@ -18,7 +18,10 @@
 CANVAS = "ec_canvas"
 CW = 8 -- cell width, the font's advance
 CH = 10 -- cell height
-COLS = 64
+WIDE_COLS = 64 -- columns on a desktop, and the most anywhere
+COLS = WIDE_COLS -- pane_open sets it: fewer on a phone
+LETTER_DP = 9 -- the narrowest a letter may be on a touch screen, in dp
+GEAR_DP = 48 -- the engine's gear and strip: a finger tall
 TAB_W = 4
 SIDE_W = 22 -- columns the file list takes when it's open
 GUT = 5 -- gutter columns: line number and a space
@@ -192,6 +195,10 @@ end
 function ed_key(k, ctrl, shift)
 	E.redraw = true
 	K.last = E.frame
+	if E.leaving then
+		leave_key(k)
+		return
+	end
 	if global_key(k, ctrl, shift) then
 		return
 	end
@@ -211,6 +218,10 @@ end
 function ed_text(s)
 	E.redraw = true
 	K.last = E.frame
+	if E.leaving then
+		leave_key(s)
+		return
+	end
 	if E.focus ~= "text" then
 		return
 	end

@@ -126,6 +126,12 @@ function mouse_tick()
 			py = qy
 		end
 	end
+	if E.leaving then
+		if click and px ~= nil then
+			leave_click(px, py)
+		end
+		return
+	end
 	if px == nil then
 		hint_hover(nil, nil)
 		return

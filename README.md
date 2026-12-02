@@ -25,7 +25,7 @@ unsaved changes, `(>_<)` a problem in the file, `(-.-)z` the app is paused.
 | F3 | switch between plain keys and vim keys |
 | F4 | move mode: drag the app's entities (below) |
 | F8 | pause or resume the app |
-| Ctrl+E | close |
+| Ctrl+E | put away, and bring back as it was (`:q` closes) |
 
 **Plain keys:** arrows, home/end, page up/down, Ctrl+left/right by word,
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D deletes the line, Ctrl+up / Ctrl+down

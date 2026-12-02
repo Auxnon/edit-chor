@@ -131,6 +131,9 @@ function draw_all()
 	draw_status()
 	corners()
 	hint_draw()
+	if E.leaving then
+		leave_draw()
+	end
 	tex("ec_front", CF)
 end
 
