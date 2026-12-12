@@ -255,4 +255,5 @@ function ed_text(s)
 		undo_mark("type")
 		buf_insert(s)
 	end
+	hint_typed()
 end

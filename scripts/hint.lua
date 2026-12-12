@@ -6,14 +6,21 @@
 -- the popup would sit if it lay flat; BX, BY are the same corner on CP. What
 -- it leaves on the pane itself is its shadow.
 --
--- Asset hints: tab takes the chosen one, ctrl+n / ctrl+p move the choice, and
--- so does resting the pointer on a name.
+-- Asset hints open on typing in a string a command looks a name up from (as
+-- an editor's completion does), not on the cursor merely arriving there. The
+-- list sits just above the string, which is marked while it's up. Enter takes
+-- the chosen one, up / down (or ctrl+n / ctrl+p, or the pointer resting on a
+-- name) move the choice, and escape, or the cursor leaving the string, closes
+-- it.
 -- The wheel shows for the colour string the cursor is in, or the one the
 -- pointer is over; clicking the disc sets hue and saturation, the bar beside
 -- it sets brightness, and the string is rewritten in the form it had.
 
 function hint_init()
 	PU.kind = nil
+	PU.open = false -- an asset hint session, opened by typing (hint_typed)
+	PU.oline = 0
+	PU.os = 0
 	PU.pin = false
 	PU.items = {}
 	PU.kinds = {}
@@ -39,28 +46,27 @@ function hint_update()
 	end
 	PU.kind = nil
 	if E.focus ~= "text" or E.file == nil then
+		PU.open = false
 		return
 	end
 	local line = B.lines[E.cy]
 	local s, e = string_at(line, E.cx)
 	if s == nil then
+		PU.open = false
 		return
 	end
 	local ctx = context(line, s)
 	local body = line:sub(s + 1, e - 1)
 	local typing = E.mode == "edit" or VI.ins
-	local want = nil
-	if ctx ~= nil then
-		want = HL.asset[ctx]
-		if want == nil then
-			-- tex('name') and mod('name') read an existing one by name too
-			want = HL.lookup[ctx]
-		end
+	local want = hint_want(ctx)
+	-- the session lasts while the cursor stays in the string it opened in
+	if PU.open and not (typing and want ~= nil and PU.oline == E.cy and PU.os == s) then
+		PU.open = false
 	end
 	PU.line = E.cy
 	PU.s = s
 	PU.e = e
-	if want ~= nil and typing then
+	if PU.open then
 		local typed = line:sub(s + 1, E.cx - 1)
 		hint_fill(typed, want)
 		if PU.n > 0 then
@@ -74,6 +80,61 @@ function hint_update()
 		PU.color = hex_norm(body)
 	end
 	hint_place()
+end
+
+-- What kind of asset the command owning a string takes, or nil.
+function hint_want(ctx)
+	if ctx == nil then
+		return nil
+	end
+	-- tex('name') and mod('name') read an existing one by name too
+	return HL.asset[ctx] or HL.lookup[ctx]
+end
+
+-- Text was typed: in a string that names an asset, that opens the hints.
+function hint_typed()
+	if E.focus ~= "text" or E.file == nil or not (E.mode == "edit" or VI.ins) then
+		return
+	end
+	local line = B.lines[E.cy]
+	local s = string_at(line, E.cx)
+	if s ~= nil and hint_want(context(line, s)) ~= nil then
+		if not PU.open or PU.oline ~= E.cy or PU.os ~= s then
+			PU.sel = 1
+		end
+		PU.open = true
+		PU.oline = E.cy -- the string it opened in
+		PU.os = s
+	end
+end
+
+function hint_close()
+	PU.open = false
+	PU.kind = nil
+	E.redraw = true
+end
+
+-- The string the hints are for, marked behind its letters (draw_line calls
+-- this for each line, after the line's own background).
+function hint_mark(li, y0, tx)
+	if PU.kind ~= "asset" or li ~= PU.line then
+		return
+	end
+	local line = B.lines[li]
+	local e = PU.e
+	if e > #line then
+		e = #line
+	end
+	local a = disp_col(line, PU.s) - E.left
+	local b = disp_col(line, e + 1) - E.left
+	if a < 0 then
+		a = 0
+	end
+	if b <= a then
+		return
+	end
+	CV:rect(tx + a * CW - 1, y0, (b - a) * CW + 2, CH, C.pop_on)
+	CV:rect(tx + a * CW - 1, y0 + CH - 1, (b - a) * CW + 2, 1, C[PU.kinds[PU.sel]] or C.edge)
 end
 
 function starts_with(s, prefix)
@@ -120,7 +181,8 @@ function hint_fill(typed, want)
 	end
 end
 
--- Where the popup goes: under its string, or above when there's no room.
+-- Where the popup goes: names just above their string (below when there's no
+-- room); the wheel under it, or above when there's no room.
 function hint_place()
 	if PU.kind == nil then
 		return
@@ -151,6 +213,13 @@ function hint_place()
 		PU.x = 0
 	end
 	local row = PU.line - E.top + 1
+	if PU.kind == "asset" then
+		PU.y = row * CH - PU.h - 1
+		if PU.y < CH then
+			PU.y = (row + 1) * CH + 1
+		end
+		return
+	end
 	PU.y = (row + 1) * CH + 1
 	if PU.y + PU.h > (E.rows - 1) * CH then
 		PU.y = row * CH - PU.h - 1
@@ -300,9 +369,20 @@ function hint_key(k, ctrl, shift)
 	if PU.kind ~= "asset" or PU.pin then
 		return false
 	end
-	if k == "tab" then
+	if k == "enter" and not ctrl and not shift then
 		hint_accept()
 		return true
+	end
+	if k == "escape" then
+		hint_close()
+		return true
+	end
+	if k == "down" and not ctrl then
+		k = "n"
+		ctrl = true
+	elseif k == "up" and not ctrl then
+		k = "p"
+		ctrl = true
 	end
 	if ctrl and k == "n" then
 		PU.sel = PU.sel + 1
@@ -340,6 +420,8 @@ function hint_accept()
 	E.cx = #a + 2
 	E.want = E.cx
 	PU.sel = 1
+	PU.open = false
+	PU.kind = nil
 	touch()
 	cursor_clamp()
 end

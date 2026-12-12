@@ -53,8 +53,11 @@ place (`0.05` becomes `0.06`), and flip `true` / `false`.
 - **Asset names.** A string passed to a command that looks something up
   (`make`, `tile`, `hit.ray`, `smpl`, ...) is coloured by what it names in the
   running app: green a texture, violet a model, orange a sound. One that names
-  nothing is underlined red. While you type such a string a list of matching
-  names appears: Tab takes one, Ctrl+N / Ctrl+P or the pointer move through it.
+  nothing is underlined red. Typing in such a string opens a list of matching
+  names just above it, with the string marked: Enter takes one, Up / Down
+  (or Ctrl+N / Ctrl+P, or the pointer) move through it, and Escape or moving
+  the cursor out of the string closes it. Only typing opens it: the cursor
+  passing through a string doesn't.
   `tex('name')` and `mod('name')` get the same list, of textures and models.
   With the cursor in a name, Shift+Enter hands over to the image editor
   (a texture) or the model editor (a model, opened on the app's nearest

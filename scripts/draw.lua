@@ -318,6 +318,7 @@ function draw_line(row, li)
 	if here then
 		CV:rect(x0, y0, P.w - x0, CH, C.line)
 	end
+	hint_mark(li, y0, x0 + GUT * CW)
 	local nc = C.num
 	if here then
 		nc = C.num_on
