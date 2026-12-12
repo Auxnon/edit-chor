@@ -61,11 +61,14 @@ scripts/source.lua  finding an entity's make() call and writing a move into it
   skipped, so the dimming is an ordered dither. Its levels are images painted
   onto one texture name (`ec_dim`): setting an entity's `.tex` to another
   texture maps the model's uvs wrongly.
-- **An app reload wipes this overlay's models and the camera.** `app.swap`
-  answering `root` (or `app.reload`) resets the engine's camera, drops every
-  model (not only the app's) and repacks the textures. `pane_restore` takes the
-  view again and rebuilds the models under new names: giving an entity the
-  asset name it already has keeps its old model.
+- **An app reload leaves this overlay alone.** `app.swap` answering `root`
+  (or `app.reload`) drops only the app's models, repacks only the app's
+  textures (an overlay's sit in their own region of the atlas) and keeps the
+  camera of an overlay driving the view, so nothing needs rebuilding.
+  `pane_restore` is for a refit, which changes the meshes: it builds them
+  under new names, since giving an entity the asset name it already has
+  keeps its old model. (`app.reload` on an older engine, which wiped every
+  model, still calls it.)
 - **The font's lowercase is opt-in.** `image:text(s, x, y, colour, true)`;
   without the flag `a`-`z` draw as capitals.
 - **Image coordinates:** an integer is a pixel, a float is a fraction of the
@@ -163,7 +166,8 @@ desktop, run `CHOR_FORM=phone chor ...` in a phone-shaped window.
 Ctrl+E puts the editor to sleep in the engine and wakes it as it was; it no
 longer closes it. `:q` and friends still close it (`pane_close`, then
 `app.close()`). The engine calls `wake()` when the editor is shown again and
-after the app reloads under it: it rebuilds the pane's models (`pane_restore`).
+after the app reloads under it; neither rebuilds the pane, which the engine
+keeps.
 When the app is about to be dropped the engine calls `close()`; with unsaved
 changes it returns false and sets `E.leaving`, which draws a question over the
 pane and routes every key and click to `leave_key` / `leave_click`: save (then
@@ -172,7 +176,7 @@ close), drop (close), or back (`app.stay()`).
 The engine asks before the sleep (`doze(now)`): the editor answers false,
 sets `E.dozing` and `P.goal = 0`, and `pane_tick` calls `app.doze()` once the
 pane has swung away. `wake('wake')` swings it back in from `P.t = 0`
-(`wake('reload')` only rebuilds). Keys are ignored while `E.dozing`.
+(`wake('reload')` only refreshes the entity names). Keys are ignored while `E.dozing`.
 
 ## Refitting to the window (`pane_watch`, `pane_refit`)
 

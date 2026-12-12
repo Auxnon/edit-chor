@@ -84,7 +84,7 @@ function gizmo_make()
 	end
 end
 
--- After the app reloads (pane_restore): the arrows' models are gone too.
+-- With the pane under new names (pane_restore): the arrows too.
 function gizmo_remake()
 	if not G.made then
 		return

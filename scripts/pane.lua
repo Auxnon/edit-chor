@@ -643,10 +643,10 @@ function pop_point(px, py)
 	return m[1] + m[4] * lx + m[7] * lz, m[2] + m[5] * lx + m[8] * lz, m[3] + m[6] * lx + m[9] * lz
 end
 
--- Reloading the app resets the engine's camera and drops every model, this
--- overlay's included, and repacks the textures the models were mapped to. So
--- after a reload: take the view again, build the models again and hand them
--- back to their entities.
+-- Take the view again, build the models again under new names and hand them
+-- to their entities: after a refit (new sizes), and after a reload on an
+-- older engine, which dropped every model and repacked every texture. This
+-- one keeps an overlay's through the app's reload (see wake in leave.lua).
 function pane_restore()
 	app.drive(true)
 	cam(P.cam)

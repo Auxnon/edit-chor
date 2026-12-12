@@ -352,8 +352,8 @@ function save_file()
 		flash_scopes(r.names)
 		say("swapped " .. list)
 	elseif r.kind == "root" then
+		-- the engine reloaded the app and kept the pane as it was
 		E.dirty = false
-		pane_restore()
 		say("app reloaded: " .. r.msg)
 	else
 		E.dirty = false

@@ -10,8 +10,9 @@
 -- key: it swings out before it sleeps and back in when it wakes.
 --
 -- wake() comes when the editor is shown again after sleeping (its own key
--- only puts it away), and when the app reloaded under it: either way the
--- engine may have dropped the pane's models.
+-- only puts it away), and when the app reloaded under it. The engine keeps
+-- an overlay's models, textures and camera through the app's reload, so
+-- neither needs the pane rebuilt.
 
 LEAVE_W = 28 -- the question's width in columns
 LEAVE_KEYS = { "save", "drop", "back" }
@@ -49,12 +50,15 @@ function wake(why, where)
 		P.goal = 1
 		return
 	end
-	pane_restore()
-	if why ~= "reload" then
-		P.t = 0
-		P.goal = 1
-		pane_place()
+	if why == "reload" then
+		-- the app's entities changed under the names layer
+		P.names_at = E.frame + 30
+		E.redraw = true
+		return
 	end
+	P.t = 0
+	P.goal = 1
+	pane_place()
 end
 
 -- The editor's key or strip icon: swing away first, then sleep (pane_tick).
