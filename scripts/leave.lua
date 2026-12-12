@@ -6,6 +6,9 @@
 -- says false, asks, and closes itself (app.close) once that is settled; the
 -- engine then carries on with what it was doing. app.stay() calls it off.
 --
+-- doze() and wake() are the editor being put away and shown again by its own
+-- key: it swings out before it sleeps and back in when it wakes.
+--
 -- wake() comes when the editor is shown again after sleeping (its own key
 -- only puts it away), and when the app reloaded under it: either way the
 -- engine may have dropped the pane's models.
@@ -22,11 +25,35 @@ function close()
 	return false
 end
 
-function wake()
+-- why is 'wake' (shown again after sleeping, or called back while still
+-- swinging away) or 'reload' (the app reloaded under the open editor).
+function wake(why)
 	if E.ready ~= true then
 		return
 	end
+	if E.dozing then
+		-- never slept: swing back from where it got to
+		E.dozing = false
+		P.goal = 1
+		return
+	end
 	pane_restore()
+	if why ~= "reload" then
+		P.t = 0
+		P.goal = 1
+		pane_place()
+	end
+end
+
+-- The editor's key or strip icon: swing away first, then sleep (pane_tick).
+-- With now true the engine has already put it to sleep.
+function doze(now)
+	if now or E.ready ~= true or app.doze == nil or E.leaving then
+		return true
+	end
+	E.dozing = true
+	P.goal = 0
+	return false
 end
 
 -- Where the question sits on the pane, in pixels.

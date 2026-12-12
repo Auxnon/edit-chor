@@ -15,7 +15,8 @@
 --   G   the entity gizmo                            (gizmo.lua)
 --   C   colours                                     (draw.lua)
 
-CANVAS = "ec_canvas"
+CANVAS = "ec_canvas" -- the back plane's texture; pane_open renames both per fit
+FRONT = "ec_front"
 CW = 8 -- cell width, the font's advance
 CH = 10 -- cell height
 WIDE_COLS = 64 -- columns on a desktop, and the most anywhere
@@ -117,6 +118,7 @@ function loop()
 	pane_tick()
 	gizmo_tick()
 	hl_tick()
+	flash_tick()
 	if E.msg_t > 0 then
 		E.msg_t = E.msg_t - 1
 		if E.msg_t == 0 then
@@ -193,6 +195,9 @@ end
 -- Every key press and every typed run of text comes through these two, from
 -- the keyboard (keys.lua) or from a test.
 function ed_key(k, ctrl, shift)
+	if E.dozing then
+		return -- swinging away
+	end
 	E.redraw = true
 	K.last = E.frame
 	if E.leaving then
@@ -216,6 +221,9 @@ function ed_key(k, ctrl, shift)
 end
 
 function ed_text(s)
+	if E.dozing then
+		return
+	end
 	E.redraw = true
 	K.last = E.frame
 	if E.leaving then

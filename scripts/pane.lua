@@ -69,7 +69,11 @@ function pane_fit(s, kx, ky)
 end
 
 function pane_open()
-	local v = app.view()
+	-- a refit keeps the view it opened on: the camera is the editor's now
+	local v = P.keep_v
+	if v == nil then
+		v = app.view()
+	end
 	if v == nil then
 		return false
 	end
@@ -114,6 +118,13 @@ function pane_open()
 		aspect = s.h / s.w
 	end
 	P.touch = s ~= nil and s.touch == true
+	P.win_w = 0
+	P.win_h = 0
+	if s ~= nil then
+		P.win_w = s.w
+		P.win_h = s.h
+	end
+	P.refit_at = 0
 	P.tilt = 0.15
 	P.up = 0 -- how far above the middle of the view the pane sits
 	local rows
@@ -136,19 +147,29 @@ function pane_open()
 	E.body = rows - 2
 	P.w = COLS * CW
 	P.h = rows * CH
+	-- a texture keeps the size it was first given, so a refit to another
+	-- shape draws under new names
+	P.fit = (P.fit or 0) + 1
+	if P.fit > 1 then
+		local n = tostring(P.fit)
+		CANVAS = "ec_canvas" .. n
+		FRONT = "ec_front" .. n
+	end
 	CV = img(P.w, P.h) -- the back plane: the page
 	CF = img(P.w, P.h) -- the front plane: letters on nothing
 	CV:rect(0, 0, P.w, P.h, "112")
 	CF:clr()
 	tex(CANVAS, CV)
-	tex("ec_front", CF)
+	tex(FRONT, CF)
 
 	P.hh = P.hw * kx / ky * (P.h / P.w) / aspect
 	if not P.touch and P.hh > 0.47 / ky then
 		P.hh = 0.47 / ky
 	end
 
-	dither_init()
+	if P.dimg == nil then
+		dither_init()
+	end
 
 	-- Mesh corners snap to 1/16 unit, far too coarse at this size: build the
 	-- planes 32 times bigger and shrink the entities, and keep the size they
@@ -162,7 +183,7 @@ function pane_open()
 	local uv = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 0, 0 } }
 	P.mesh_back = { t = CANVAS, q = quad, u = uv }
 	mod("ec_pane", P.mesh_back)
-	P.mesh_front = { t = "ec_front", q = quad, u = uv }
+	P.mesh_front = { t = FRONT, q = quad, u = uv }
 	mod("ec_glass", P.mesh_front)
 
 	-- the scrim, behind the planes, big enough to cover the screen
@@ -171,8 +192,15 @@ function pane_open()
 	local sw = 0.5 / kx * far
 	local sh = 0.5 / ky * far
 	local squad = { { -sw, 0, -sh }, { sw, 0, -sh }, { sw, 0, sh }, { -sw, 0, sh } }
+	-- the dither is square: show as much of it as the longer side takes, so
+	-- a tall window doesn't read past the texture's edge
+	local umax = 1
 	local vmax = sh / sw
-	local suv = { { 0, vmax }, { 1, vmax }, { 1, 0 }, { 0, 0 } }
+	if vmax > 1 then
+		umax = sw / sh
+		vmax = 1
+	end
+	local suv = { { 0, vmax }, { umax, vmax }, { umax, 0 }, { 0, 0 } }
 	tex("ec_dim", P.dimg[0])
 	P.mesh_scrim = { t = "ec_dim", q = squad, u = suv }
 	mod("ec_scrim", P.mesh_scrim)
@@ -286,7 +314,57 @@ function pane_place()
 	end
 end
 
+-- The window changed shape (or the phone turned): everything here was
+-- measured against the old one, the backdrop included. Build the pane again
+-- on the same view, open as it was.
+function pane_refit()
+	local t = P.t
+	local goal = P.goal
+	local gen = P.gen
+	P.keep_v = P.v
+	P.scrim:kill()
+	P.back:kill()
+	P.front:kill()
+	P.pop:kill()
+	pane_open()
+	P.keep_v = nil
+	P.t = t
+	P.goal = goal
+	P.gen = gen
+	pane_place()
+	-- under fresh names, as after a reload
+	pane_restore()
+	if E.file ~= nil then
+		cursor_clamp()
+	end
+	E.redraw = true
+end
+
+function pane_watch()
+	if (E.frame % 10) ~= 0 then
+		return
+	end
+	local s = attr()
+	if s == nil or s.w <= 0 then
+		return
+	end
+	if s.w ~= P.win_w or s.h ~= P.win_h then
+		P.win_w = s.w
+		P.win_h = s.h
+		-- once it has stopped changing: the engine settles a resize late
+		P.refit_at = E.frame + 30
+		return
+	end
+	if P.refit_at > 0 and E.frame >= P.refit_at then
+		P.refit_at = 0
+		if not P.closing and not E.dozing then
+			pane_refit()
+		end
+	end
+end
+
 function pane_tick()
+	pane_watch()
 	-- a reloaded app makes its textures in main(): list them once it has
 	if P.names_at > 0 and E.frame >= P.names_at then
 		P.names_at = 0
@@ -303,6 +381,10 @@ function pane_tick()
 	if P.closing and P.t < 0.02 then
 		app.drive(false)
 		app.close()
+	elseif E.dozing and P.t < 0.02 then
+		-- swung away: now really sleep. The engine keeps the view for us.
+		E.dozing = false
+		app.doze()
 	end
 end
 
@@ -430,7 +512,7 @@ function pane_restore()
 	app.drive(true)
 	cam(P.cam)
 	tex(CANVAS, CV)
-	tex("ec_front", CF)
+	tex(FRONT, CF)
 	tex("ec_dim", P.dimg[P.level])
 	tex("ec_pop", CP)
 	-- under new names: an entity given the name it already has keeps its old

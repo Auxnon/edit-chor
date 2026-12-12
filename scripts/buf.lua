@@ -29,6 +29,7 @@ end
 function touch()
 	E.ver = E.ver + 1
 	E.dirty = true
+	flash_drop()
 	E.redraw = true
 end
 

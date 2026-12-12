@@ -126,3 +126,24 @@ When the app is about to be dropped the engine calls `close()`; with unsaved
 changes it returns false and sets `E.leaving`, which draws a question over the
 pane and routes every key and click to `leave_key` / `leave_click`: save (then
 close), drop (close), or back (`app.stay()`).
+
+The engine asks before the sleep (`doze(now)`): the editor answers false,
+sets `E.dozing` and `P.goal = 0`, and `pane_tick` calls `app.doze()` once the
+pane has swung away. `wake('wake')` swings it back in from `P.t = 0`
+(`wake('reload')` only rebuilds). Keys are ignored while `E.dozing`.
+
+## Refitting to the window (`pane_watch`, `pane_refit`)
+
+`pane_watch` polls `attr()` every ten frames; half a second after the window
+last changed size, `pane_refit` kills the four pane entities and runs
+`pane_open` again on the view it first opened on (`P.keep_v`). A texture
+keeps its first size, so each fit draws under new names (`CANVAS`, `FRONT`
+are variables). The scrim's uvs are scaled so a tall window stays inside the
+square dither texture.
+
+## The scope flash (`scripts/flash.lua`)
+
+After a save that swapped only function bodies, `flash_scopes(names)` finds
+each function's lines (`scope_of`: its header to the first `end` at the same
+indent) and `draw_line` tints them and draws a bar at their left edge,
+fading in four steps over `FLASH_T` frames. Any edit drops it (`touch`).

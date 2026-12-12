@@ -134,7 +134,7 @@ function draw_all()
 	if E.leaving then
 		leave_draw()
 	end
-	tex("ec_front", CF)
+	tex(FRONT, CF)
 end
 
 function draw_title()
@@ -234,6 +234,11 @@ function draw_line(row, li)
 	local tx = x0 + GUT * CW
 	local width = text_cols()
 	local here = li == E.cy and E.focus == "text"
+	local fl = flash_level(li)
+	if fl > 0 then
+		CV:rect(x0, y0, P.w - x0, CH, FLASH_BG[fl])
+		CF:rect(x0 + GUT * CW - 3, y0, 2, CH, FLASH_BAR[fl])
+	end
 	if here then
 		CV:rect(x0, y0, P.w - x0, CH, C.line)
 	end

@@ -349,6 +349,7 @@ function save_file()
 			end
 			list = list .. r.names[i]
 		end
+		flash_scopes(r.names)
 		say("swapped " .. list)
 	elseif r.kind == "root" then
 		E.dirty = false
