@@ -27,7 +27,19 @@ end
 
 -- why is 'wake' (shown again after sleeping, or called back while still
 -- swinging away) or 'reload' (the app reloaded under the open editor).
-function wake(why)
+function wake(why, where)
+	-- another tool sending us to the code behind what it edits: woken (or
+	-- opened) already, this only moves to it
+	if why == "open" then
+		if where ~= nil then
+			if E.ready == true then
+				goto_where(where)
+			else
+				E.goto_where = where -- boot_tick takes it once the pane is up
+			end
+		end
+		return
+	end
 	if E.ready ~= true then
 		return
 	end

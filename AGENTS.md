@@ -137,6 +137,16 @@ sleep and wakes or opens that tool with `wake('open', name)`. image-chor opens
 the texture flat in its zoomed canvas; model-chor opens the app's entity of
 that model nearest its camera.
 
+The way back: the engine tells the tool who sent it (`wake('open', asset,
+from)`), and its "to the code" key (`E` in image-chor, `j` or CODE in
+model-chor; Esc also, from image-chor's by-name canvas) calls
+`app.tool(from)`, which wakes this editor as it was left. For something
+picked in the scene instead, the tool calls `app.tool('edit', 'file:line')`
+with the entity's `make` line from `app.ents()`, and `wake('open', where)`
+here runs `goto_where` (files.lua): the path may be just the file name, and
+the line lands mid-pane. Opened fresh, the editor keeps it in
+`E.goto_where` until `boot_tick` has the pane up.
+
 ## Touch layout
 
 `pane_open` asks `attr()` what kind of screen it is on. On a desktop see

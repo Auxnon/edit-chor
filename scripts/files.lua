@@ -200,3 +200,57 @@ function files_draw()
 		end
 	end
 end
+
+-- Open "path:line" (or just a path): another tool sending the source editor
+-- to the code behind what it was editing (app.tool('edit', where)). The path
+-- may be only the file's name, as an entity's `file` is (`main.lua`).
+function goto_where(where)
+	local path = where
+	local line = nil
+	local i = #where
+	while i > 0 do
+		local c = where:sub(i, i)
+		if c == ":" then
+			line = tonumber(where:sub(i + 1))
+			if line ~= nil then
+				path = where:sub(1, i - 1)
+			end
+			break
+		end
+		if c < "0" or c > "9" then
+			break
+		end
+		i = i - 1
+	end
+	files_load()
+	local found = nil
+	for j = 1, F.n do
+		local p = F.list[j]
+		if p == path or p:sub(-#path - 1) == "/" .. path then
+			found = p
+			break
+		end
+	end
+	if found == nil then
+		say("no file " .. path .. " in the app")
+		return false
+	end
+	if E.file ~= found and not file_open(found) then
+		return false
+	end
+	E.focus = "text"
+	E.side = false
+	if line ~= nil then
+		E.cy = line
+		E.cx = 1
+		E.want = 1
+		-- the line in the middle of the pane, not at its edge
+		E.top = line - E.body // 2
+		if E.top < 1 then
+			E.top = 1
+		end
+	end
+	cursor_clamp()
+	E.redraw = true
+	return true
+end

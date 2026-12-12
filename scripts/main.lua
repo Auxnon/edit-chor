@@ -107,6 +107,10 @@ function boot_tick()
 			E.focus = "text"
 			E.side = false
 		end
+		if E.goto_where ~= nil then
+			goto_where(E.goto_where)
+			E.goto_where = nil
+		end
 		E.redraw = true
 	end
 end

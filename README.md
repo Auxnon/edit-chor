@@ -58,7 +58,9 @@ place (`0.05` becomes `0.06`), and flip `true` / `false`.
   `tex('name')` and `mod('name')` get the same list, of textures and models.
   With the cursor in a name, Shift+Enter hands over to the image editor
   (a texture) or the model editor (a model, opened on the app's nearest
-  entity showing it); Ctrl+E brings the source back.
+  entity showing it). There, `E` (image editor) or `j` (model editor) comes
+  back here, where you left off; for something you clicked in the scene
+  instead, it opens the line that made it.
 - **Colours.** A colour string (`sky:fill('35A')`) wears its colour on its
   quotes. Put the cursor in it, or the pointer on it, for a colour wheel: click
   the disc for hue and saturation, the bar for brightness, and the string is
