@@ -19,9 +19,15 @@ CANVAS = "ec_canvas" -- the back plane's texture; pane_open renames both per fit
 FRONT = "ec_front"
 CW = 8 -- cell width, the font's advance
 CH = 10 -- cell height
-WIDE_COLS = 64 -- columns on a desktop, and the most anywhere
-COLS = WIDE_COLS -- pane_open sets it: fewer on a phone
+WIDE_COLS = 64 -- the most columns on a phone or tablet
+MIN_COLS = 48 -- the fewest on a desktop
+MAX_COLS = 100 -- the most on a desktop
+COLS = WIDE_COLS -- pane_open sets it from the window
 LETTER_DP = 9 -- the narrowest a letter may be on a touch screen, in dp
+READ_DP = 14 -- a letter's width on a desktop, in logical pixels: easy reading
+SPLIT_DP = 1100 -- a landscape window this wide (logical px) gets a split: pane left, app right
+MAX_RES = 2560 -- the widest the scene is rendered while the editor is up
+NUDGE = 0.0022 -- the tilt one line's move kicks the pane by, in radians
 GEAR_DP = 48 -- the engine's gear and strip: a finger tall
 TAB_W = 4
 SIDE_W = 22 -- columns the file list takes when it's open
@@ -162,6 +168,10 @@ function global_key(k, ctrl, shift)
 		gizmo_toggle()
 		return true
 	end
+	if k == "f6" then
+		theme_next()
+		return true
+	end
 	if k == "f8" then
 		E.paused = not E.paused
 		app.pause(E.paused)
@@ -211,6 +221,8 @@ function ed_key(k, ctrl, shift)
 		gizmo_key(k, ctrl, shift)
 	elseif E.focus == "files" then
 		files_key(k, ctrl, shift)
+	elseif k == "enter" and shift and not ctrl and asset_open() then
+		return
 	elseif hint_key(k, ctrl, shift) then
 		return
 	elseif E.mode == "vim" then

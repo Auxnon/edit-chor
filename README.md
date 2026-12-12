@@ -6,6 +6,12 @@ swings a pane in from the left, dims the app behind it, and lets you edit the
 app's scripts while it runs. Saving reloads only the functions you changed, so
 the app keeps its state.
 
+On a big window the pane takes the left half, and the app turns aside to fill
+the right half rather than hide behind the page. The letters are sized for
+reading, so a bigger window shows more of the file, not bigger text, and the
+scene renders at the window's own resolution while the editor is up, so they
+stay sharp. Moving through the lines kicks the pane's tilt by a hair.
+
 The pane is two planes a hair apart: an opaque page behind, the letters alone
 in front. It swings in a little too far, settles turned slightly away on the
 right and keeps breathing there. Popups ride a third plane, the bubble, which
@@ -24,7 +30,9 @@ unsaved changes, `(>_<)` a problem in the file, `(-.-)z` the app is paused.
 | F2 (or Ctrl+B) | the file list: up/down, enter or click to open |
 | F3 | switch between plain keys and vim keys |
 | F4 | move mode: drag the app's entities (below) |
+| F6 | next colour theme: petrichor, storm, moss, dawn, night |
 | F8 | pause or resume the app |
+| Shift+Enter | in a texture or model name: open it in the image or model editor |
 | Ctrl+E | put away, and bring back as it was (`:q` closes) |
 
 **Plain keys:** arrows, home/end, page up/down, Ctrl+left/right by word,
@@ -47,6 +55,10 @@ place (`0.05` becomes `0.06`), and flip `true` / `false`.
   running app: green a texture, violet a model, orange a sound. One that names
   nothing is underlined red. While you type such a string a list of matching
   names appears: Tab takes one, Ctrl+N / Ctrl+P or the pointer move through it.
+  `tex('name')` and `mod('name')` get the same list, of textures and models.
+  With the cursor in a name, Shift+Enter hands over to the image editor
+  (a texture) or the model editor (a model, opened on the app's nearest
+  entity showing it); Ctrl+E brings the source back.
 - **Colours.** A colour string (`sky:fill('35A')`) wears its colour on its
   quotes. Put the cursor in it, or the pointer on it, for a colour wheel: click
   the disc for hue and saturation, the bar for brightness, and the string is

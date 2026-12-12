@@ -52,6 +52,10 @@ function hint_update()
 	local want = nil
 	if ctx ~= nil then
 		want = HL.asset[ctx]
+		if want == nil then
+			-- tex('name') and mod('name') read an existing one by name too
+			want = HL.lookup[ctx]
+		end
 	end
 	PU.line = E.cy
 	PU.s = s
@@ -242,6 +246,46 @@ function wheel_make()
 		end
 	end
 	PU.wheel = im
+end
+
+-- Shift+Enter in a string that names a texture or a model: hand over to the
+-- image editor or the model editor, opened on it (app.tool). True when the
+-- cursor was in a string, so the key doesn't also break the line.
+function asset_open()
+	if E.focus ~= "text" or E.file == nil then
+		return false
+	end
+	local line = B.lines[E.cy]
+	local s, e = string_at(line, E.cx)
+	if s == nil then
+		return false
+	end
+	local name = line:sub(s + 1, e - 1)
+	local ctx = context(line, s)
+	local is_tex = HL.tex[name] == true
+	local is_mod = HL.mod[name] == true
+	local tool = nil
+	-- a model loaded from a file brings a texture of the same name: the
+	-- command says which one is meant
+	local want = nil
+	if ctx ~= nil then
+		want = HL.asset[ctx] or HL.lookup[ctx] or HL.define[ctx]
+	end
+	if is_tex and (want == "tex" or not is_mod) then
+		tool = "paint"
+	elseif is_mod then
+		tool = "model"
+	end
+	if tool == nil then
+		say(name .. " is not a texture or model of the app")
+		return true
+	end
+	if app.tool == nil then
+		say("this chor can't open other tools (app.tool)")
+		return true
+	end
+	app.tool(tool, name)
+	return true
 end
 
 -- Keys the popup takes before the editor sees them.

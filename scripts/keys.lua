@@ -13,7 +13,7 @@ function keys_init()
 	K.special = {
 		"up", "down", "left", "right", "pageup", "pagedown", "home", "end",
 		"back", "del", "enter", "tab", "escape",
-		"f2", "f3", "f4", "f5", "f8",
+		"f2", "f3", "f4", "f5", "f6", "f8",
 	}
 	K.shift = {}
 	local from = "1234567890-=[]\\;',./`"

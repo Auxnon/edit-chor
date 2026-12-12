@@ -37,6 +37,9 @@ function hl_init()
 	-- commands whose string defines a name rather than using one (`tex` and
 	-- `mod` read by name too, so a name they don't know is left alone)
 	HL.define = { tex = "tex", mod = "mod", img = "tex" }
+	-- of those, the ones whose string is worth hinting: it often names one
+	-- that's there already (img makes a new one, so it isn't)
+	HL.lookup = { tex = "tex", mod = "mod" }
 	-- commands and fields whose strings are colours
 	HL.color = {
 		fill = true, rect = true, rrect = true, line = true, text = true,

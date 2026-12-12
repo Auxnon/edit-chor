@@ -7,47 +7,123 @@
 -- put() writes a run of text to both. Coordinates are whole pixels throughout
 -- (the image calls read a float as a fraction of the image).
 
+-- Themes. The first is Petrichor's own: the logo's night-navy outline, its
+-- rain-cloud aqua and slate, the mint moss of its block and the peach, rose
+-- and plum of its pillars. The rest are the same rain in other light. F6 steps
+-- through them.
+THEMES = {
+	{
+		name = "petrichor",
+		bg = "0B1E2B", bar = "12303F", line = "10293A", side = "081822",
+		box = "12293A", edge = "2E5566", pop_on = "1F4A5A",
+		text = "D6EFE6", num = "3D6370", num_on = "9CCFC4", hint = "6E8E99",
+		cursor = "98F0A8", pick = "7DD8CC", dirty = "E89A6A", err = "E0566E",
+		ribbon = { "98F0A8", "7DD8CC", "6FA0B8", "E89A6A", "C44E6A", "8E2E78" },
+		face_ok = "98F0A8", face_busy = "E8C27A", face_bad = "E0566E", face_nap = "6FA0B8",
+		kind = {
+			"7DD8CC", -- keyword: rain on glass
+			"E8A878", -- string: wet clay
+			"F08AA0", -- number: petal
+			"4F7F6A", -- comment: moss in shade
+			"8AA6B0", -- operator: slate
+			"98F0A8", -- function: new moss
+			"98F0A8", -- method
+			"E8C27A", -- parameter: damp sand
+			"D6EFE6", -- variable: mist
+			"A8CBE0", -- property: drizzle
+			"5FC08A", -- type: lichen
+		},
+		tex = "98F0A8", mod = "C080D0", snd = "E89A6A", miss = "E0566E",
+	},
+	{
+		-- the storm before it: bruised violet sky, lightning, cold rain
+		name = "storm",
+		bg = "15132A", bar = "221F40", line = "1C1A36", side = "0E0C1E",
+		box = "1E1B38", edge = "47427A", pop_on = "343060",
+		text = "E4E2F4", num = "4E4A78", num_on = "B8B4E0", hint = "8A86B0",
+		cursor = "FFF27A", pick = "8FB8FF", dirty = "FF9A6A", err = "FF5A78",
+		ribbon = { "FFF27A", "8FB8FF", "6A7AE0", "B07AE8", "FF5A78", "FF9A6A" },
+		face_ok = "8FE8C8", face_busy = "FFF27A", face_bad = "FF5A78", face_nap = "8FB8FF",
+		kind = {
+			"8FB8FF", "F0B880", "FF8AB8", "5A5888", "A0A0C8", "FFF27A",
+			"FFF27A", "F0C890", "E4E2F4", "C0C8F0", "8FE8C8",
+		},
+		tex = "8FE8C8", mod = "D090F0", snd = "FF9A6A", miss = "FF5A78",
+	},
+	{
+		-- the forest floor after it: dark loam, ferns, toadstools
+		name = "moss",
+		bg = "121A12", bar = "1C2A1C", line = "182418", side = "0C120C",
+		box = "1A261A", edge = "3E5A3A", pop_on = "2C4A2C",
+		text = "E2ECD6", num = "4A6040", num_on = "B4CCA0", hint = "7E9470",
+		cursor = "D8F070", pick = "88D8B0", dirty = "E8945A", err = "E05A50",
+		ribbon = { "D8F070", "88D8B0", "5FB070", "C8A060", "E8945A", "B05A50" },
+		face_ok = "88D8B0", face_busy = "D8F070", face_bad = "E05A50", face_nap = "88B8D8",
+		kind = {
+			"88D8B0", "D8B070", "F09A88", "506A48", "9AAA8A", "D8F070",
+			"D8F070", "E0C080", "E2ECD6", "B8D8A8", "5FC870",
+		},
+		tex = "88E080", mod = "C898D8", snd = "E8945A", miss = "E05A50",
+	},
+	{
+		-- first light on wet stone: a pale page
+		name = "dawn",
+		bg = "E6EEEA", bar = "CCDCD6", line = "D8E6E0", side = "D4E2DC",
+		box = "F2F8F4", edge = "8AA8A0", pop_on = "BCD8D0",
+		text = "1E3440", num = "9AB0AA", num_on = "3E5A60", hint = "6A8488",
+		cursor = "C0406A", pick = "1E7A80", dirty = "C06030", err = "C02840",
+		ribbon = { "4AB070", "2A9A98", "4A78A0", "D08040", "C0406A", "7A3070" },
+		face_ok = "2A8A58", face_busy = "B07818", face_bad = "C02840", face_nap = "4A78A0",
+		kind = {
+			"1E7A80", "A85A28", "C0406A", "7A9A88", "4A6068", "2A7A4A",
+			"2A7A4A", "906010", "1E3440", "3A5A88", "4A8A30",
+		},
+		tex = "2A8A58", mod = "8A3A9A", snd = "C06030", miss = "C02840",
+	},
+	{
+		-- the editor's first look, kept
+		name = "night",
+		bg = "112", bar = "223", line = "1A1A2C", side = "0C0C18",
+		box = "1D1D30", edge = "445", pop_on = "34345A",
+		text = "DDE", num = "556", num_on = "BBC", hint = "889",
+		cursor = "FE0", pick = "5CF", dirty = "F76", err = "F55",
+		ribbon = { "F76", "FA4", "FE8", "8E9", "5CF", "E7F" },
+		face_ok = "8E9", face_busy = "FE8", face_bad = "F76", face_nap = "7CF",
+		kind = {
+			"7CF", "DA7", "F9A", "587", "9AB", "FE8",
+			"FE8", "FB7", "DDE", "BCE", "8E9",
+		},
+		tex = "5E9", mod = "E7F", snd = "FA4", miss = "F55",
+	},
+}
+
+-- Take theme i's colours (the first when i is nil).
+function theme_use(i)
+	if i == nil or THEMES[i] == nil then
+		i = 1
+	end
+	C.theme = i
+	local t = THEMES[i]
+	for k, v in pairs(t) do
+		if k ~= "name" then
+			C[k] = v
+		end
+	end
+	C.shade = {}
+	return t.name
+end
+
+function theme_next()
+	local i = C.theme + 1
+	if THEMES[i] == nil then
+		i = 1
+	end
+	say("theme: " .. theme_use(i))
+	E.redraw = true
+end
+
 function colors_init()
-	C.bg = "112"
-	C.bar = "223"
-	C.line = "1A1A2C"
-	C.text = "DDE"
-	C.num = "556"
-	C.num_on = "BBC"
-	C.cursor = "FE0"
-	C.side = "0C0C18"
-	C.pick = "5CF"
-	C.dirty = "F76"
-	C.hint = "889"
-	C.err = "F55"
-	C.box = "1D1D30"
-	C.edge = "445"
-	C.pop_on = "34345A"
-	C.ribbon = { "F76", "FA4", "FE8", "8E9", "5CF", "E7F" }
-	-- the face in the title bar, by how things stand
-	C.face_ok = "8E9"
-	C.face_busy = "FE8"
-	C.face_bad = "F76"
-	C.face_nap = "7CF"
-	-- by token kind, as app.lex numbers them
-	C.kind = {
-		"7CF", -- keyword
-		"DA7", -- string
-		"F9A", -- number
-		"587", -- comment
-		"9AB", -- operator
-		"FE8", -- function
-		"FE8", -- method
-		"FB7", -- parameter
-		"DDE", -- variable
-		"BCE", -- property
-		"8E9", -- type
-	}
-	-- what a string names
-	C.tex = "5E9"
-	C.mod = "E7F"
-	C.snd = "FA4"
-	C.miss = "F55"
+	theme_use(1)
 	C.shade = {}
 	C.hex = {}
 	local digits = "0123456789ABCDEF"

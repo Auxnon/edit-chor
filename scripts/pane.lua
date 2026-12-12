@@ -17,6 +17,11 @@
 -- The scene is drawn through this overlay's own camera (app.drive), a copy of
 -- the app's at the moment of opening, so the pane stays put whatever the app's
 -- camera does meanwhile.
+--
+-- On a big desktop window the pane takes the left half (pane_size) and the
+-- camera turns left by P.yaw_off as it swings in, so the app slides over to
+-- the right half instead of hiding behind the page. The scrim rides the turned
+-- camera (cam_turn), so the pane stays put on screen while the world moves.
 
 -- A phone or tablet: the pane takes nearly all of the screen the system and
 -- the gear leave, with as many columns as stay readable in a hand. Sets COLS,
@@ -68,6 +73,88 @@ function pane_fit(s, kx, ky)
 	return rows
 end
 
+-- A desktop: size the letters for reading, not to fill the window. A cell is
+-- READ_DP logical pixels across, so the pane gets as many columns as fit at
+-- that size, and a bigger window shows more of the file rather than bigger
+-- text. A big landscape window (SPLIT_DP and wider) gives the pane only its
+-- left half and turns the app to the right. Sets COLS, P.hw, P.hh_px,
+-- P.cx, P.yaw_off and P.split, and returns the rows.
+function pane_size(s, kx, ky)
+	local scale = s.scale
+	if scale == nil or scale <= 0 then
+		scale = 1
+	end
+	local margin = 0.03
+	P.split = s.w / scale >= SPLIT_DP and s.w >= s.h * 1.25
+	local fw -- the pane's width, as a fraction of the window's
+	if P.split then
+		fw = 0.5 - margin * 1.5
+		P.cx = margin + fw / 2
+	else
+		fw = 0.9
+		P.cx = 0.5
+	end
+	-- the near edge of the turned pane comes out bigger: leave room for it
+	local near = 1 - fw / 2 / kx * sin(P.tilt)
+	fw = fw * near
+	local cols = flr(fw * s.w / (READ_DP * scale))
+	if cols > MAX_COLS then
+		cols = MAX_COLS
+	end
+	if cols < MIN_COLS then
+		cols = MIN_COLS
+	end
+	COLS = cols
+	-- physical pixels a canvas pixel covers, the same both ways
+	local k = fw * s.w / (cols * CW)
+	local rows = flr(0.9 * near * s.h / (k * CH))
+	if rows < 20 then
+		rows = 20
+	end
+	if rows > 90 then
+		rows = 90
+	end
+	P.hw = fw / 2 / kx
+	P.hh_px = rows * CH * k
+	-- the app's middle goes to the middle of what the pane leaves
+	local shift = 0
+	if P.split then
+		shift = (P.cx + fw / 2 + 1) / 2 - 0.5
+	end
+	P.yaw_off = atan2(shift, kx)
+	return rows
+end
+
+-- The camera's frame for a view turned to `yaw`: f forward, r right, u up.
+function cam_frame(yaw, pitch)
+	local cp = cos(pitch)
+	local sp = sin(pitch)
+	local cy = cos(yaw)
+	local sy = sin(yaw)
+	P.f = { cy * cp, sy * cp, sp }
+	P.r = { sy, -cy, 0 }
+	P.u = { -cy * sp, -sy * sp, cp }
+end
+
+-- Turn the editor's camera to `yaw` and carry the scrim (and with it every
+-- plane) along, so the pane holds still on screen while the app turns.
+function cam_turn(yaw)
+	if P.yaw == yaw then
+		return
+	end
+	P.yaw = yaw
+	local v = P.v
+	cam_frame(yaw, v.pitch)
+	P.cam.rot = { yaw, v.pitch }
+	cam(P.cam)
+	local d = P.dist + P.gap
+	local sc = P.scrim
+	sc.x = v.x + P.f[1] * d
+	sc.y = v.y + P.f[2] * d
+	sc.z = v.z + P.f[3] * d
+	sc.rz = yaw - tau / 4
+end
+
 function pane_open()
 	-- a refit keeps the view it opened on: the camera is the editor's now
 	local v = P.keep_v
@@ -79,19 +166,17 @@ function pane_open()
 	end
 	P.v = v
 	app.drive(true)
+	-- measure in the frame the scene was last drawn with: the app's on the
+	-- first open, the editor's (turned P.yaw) on a refit
+	local yaw = v.yaw
+	if P.keep_v ~= nil and P.yaw ~= nil then
+		yaw = P.yaw
+	end
 	local pos = { v.x, v.y, v.z }
-	local rot = { v.yaw, v.pitch }
+	local rot = { yaw, v.pitch }
 	P.cam = { pos = pos, rot = rot }
 	cam(P.cam)
-
-	-- the camera's frame: f forward, r right, u up
-	local cp = cos(v.pitch)
-	local sp = sin(v.pitch)
-	local cy = cos(v.yaw)
-	local sy = sin(v.yaw)
-	P.f = { cy * cp, sy * cp, sp }
-	P.r = { sy, -cy, 0 }
-	P.u = { -cy * sp, -sy * sp, cp }
+	cam_frame(yaw, v.pitch)
 
 	-- How big is a world unit on screen, at the pane's distance? Ask the
 	-- engine rather than assume a field of view.
@@ -127,21 +212,32 @@ function pane_open()
 	P.refit_at = 0
 	P.tilt = 0.15
 	P.up = 0 -- how far above the middle of the view the pane sits
+	P.cx = 0.5 -- where the middle of the pane sits on screen, across
+	P.yaw_off = 0 -- how far the camera turns, to slide the app aside
+	P.split = false
+	P.hh_px = nil
 	local rows
 	if P.touch then
 		rows = pane_fit(s, kx, ky)
+	elseif s ~= nil and s.w > 0 then
+		rows = pane_size(s, kx, ky)
 	else
-		COLS = WIDE_COLS
-		-- a little flatter than the window: the near edge of a turned pane is
-		-- taller on screen than its middle
-		rows = flr(COLS * CW * aspect * 0.88 / CH)
-		if rows < 20 then
-			rows = 20
+		COLS = MIN_COLS
+		rows = 30
+		P.hw = 0.45 / kx
+	end
+	-- the pane's rest, across, in the scrim's frame
+	P.rest = (P.cx - 0.5) / kx
+	-- The scene renders well under the window's size (an app's look is low
+	-- res on purpose), and the pane is in the scene: at 720 across its letters
+	-- come out as mush. While the editor is up it renders at the window's own
+	-- width; the engine gives the app's back when it sleeps or closes.
+	if s ~= nil and s.w > 0 then
+		local res = s.w
+		if res > MAX_RES then
+			res = MAX_RES
 		end
-		if rows > 50 then
-			rows = 50
-		end
-		P.hw = 0.45 / kx -- 90% of the screen across
+		attr({ resolution = res })
 	end
 	E.rows = rows
 	E.body = rows - 2
@@ -157,12 +253,15 @@ function pane_open()
 	end
 	CV = img(P.w, P.h) -- the back plane: the page
 	CF = img(P.w, P.h) -- the front plane: letters on nothing
-	CV:rect(0, 0, P.w, P.h, "112")
+	CV:rect(0, 0, P.w, P.h, C.bg)
 	CF:clr()
 	tex(CANVAS, CV)
 	tex(FRONT, CF)
 
 	P.hh = P.hw * kx / ky * (P.h / P.w) / aspect
+	if P.hh_px ~= nil then
+		P.hh = P.hh_px / s.h / 2 / ky
+	end
 	if not P.touch and P.hh > 0.47 / ky then
 		P.hh = 0.47 / ky
 	end
@@ -209,8 +308,9 @@ function pane_open()
 	P.scrim = make("ec_scrim", v.x + P.f[1] * d, v.y + P.f[2] * d, v.z + P.f[3] * d)
 	P.scrim.unlit = true
 	P.scrim.zyx = true
-	P.scrim.rz = v.yaw - tau / 4
+	P.scrim.rz = yaw - tau / 4
 	P.scrim.rx = v.pitch
+	P.yaw = yaw
 
 	P.back = make("ec_pane", 0, -P.gap, P.up)
 	P.back.unlit = true
@@ -252,6 +352,14 @@ function pane_open()
 
 	P.gen = 0
 	P.names_at = 0
+	P.nudge = 0 -- the kick moving through the lines gives the tilt
+	P.nudge_v = 0
+	P.nudge_cy = E.cy
+	-- a split pane dims the app less: it is half the point
+	P.dim_to = P.dim_max
+	if P.split then
+		P.dim_to = 4
+	end
 	P.t = 0
 	P.goal = 1
 	P.level = -1
@@ -300,13 +408,15 @@ function pane_place()
 	local back = 1 - e * e * e + 1.1 * e * e * (1 - e)
 	-- and once open the pane breathes: a hair of turn, slowly
 	local breath = sin(E.frame * 0.017) * 0.011 * flat
-	P.ang = -1.4 + (P.tilt + 1.4) * back + breath
-	P.x = -P.hw * 1.8 * (1 - flat)
+	P.ang = -1.4 + (P.tilt + 1.4) * back + breath + P.nudge * flat
+	P.x = -P.hw * 1.8 * (1 - flat) + P.rest * flat
+	-- the app slides aside as the pane comes in, and back as it goes
+	cam_turn(P.v.yaw + P.yaw_off * flat)
 	P.back.rz = P.ang
 	P.back.x = P.x
 	P.front.rz = P.ang
 	P.front.x = P.x
-	local level = flr(flat * P.dim_max + 0.5)
+	local level = flr(flat * P.dim_to + 0.5)
 	if level ~= P.level then
 		P.level = level
 		-- the same texture name, repainted: the scrim's uvs stay valid
@@ -370,6 +480,7 @@ function pane_tick()
 		P.names_at = 0
 		names_load()
 	end
+	nudge_tick()
 	local d = P.goal - P.t
 	if d > -0.004 and d < 0.004 then
 		P.t = P.goal
@@ -385,6 +496,34 @@ function pane_tick()
 		-- swung away: now really sleep. The engine keeps the view for us.
 		E.dozing = false
 		app.doze()
+	end
+end
+
+-- Moving through the lines kicks the pane's tilt by a hair, up one way and
+-- down the other, and a spring settles it back.
+function nudge_tick()
+	local cy = E.cy
+	if P.nudge_cy ~= cy then
+		local d = cy - P.nudge_cy
+		if d > 3 then
+			d = 3
+		end
+		if d < -3 then
+			d = -3
+		end
+		P.nudge_v = P.nudge_v + d * NUDGE
+		P.nudge_cy = cy
+	end
+	P.nudge_v = (P.nudge_v - P.nudge * 0.1) * 0.82
+	P.nudge = P.nudge + P.nudge_v
+	if P.nudge > 0.03 then
+		P.nudge = 0.03
+	elseif P.nudge < -0.03 then
+		P.nudge = -0.03
+	end
+	if P.nudge_v < 0.00001 and P.nudge_v > -0.00001 and P.nudge < 0.0001 and P.nudge > -0.0001 then
+		P.nudge = 0
+		P.nudge_v = 0
 	end
 end
 

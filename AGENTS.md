@@ -23,7 +23,7 @@ touched.
   `ignore.lua` (LSP stubs, regenerate with `chor ignore`).
 - **`main` is what users get.** Use a branch and `EDIT_CHOR_REF` to try work.
 - Engine first: this editor needs `app.swap`, `app.lex`, `app.lint`,
-  `app.names`, `app.ents`, `app.put` and the `cased` flag of `image:text`
+  `app.names`, `app.ents`, `app.put`, `app.tool` and the `cased` flag of `image:text`
   (petrichor guide: `swap.md`, `lex.md`, `lint.md`, `names.md`, `ents.md`,
   `put.md`, `image.md`). A new native lands in petrichor before the script
   that calls it. The scripts check for `app.lex`, `app.lint`, `app.names`,
@@ -105,10 +105,42 @@ run: saving and move mode write into it.
 What a scripted test can't cover: real key focus, key repeat and the real
 mouse. Those need a hands-on check.
 
+## Desktop layout (`pane_size`)
+
+A cell is `READ_DP` logical pixels across, so `COLS` is however many fit
+(`MIN_COLS`..`MAX_COLS`) and the rows follow at square pixels. A landscape
+window at least `SPLIT_DP` wide is split: the pane rests at `P.rest` in the
+left half (`P.cx` on screen) and the camera turns left by `P.yaw_off` as the
+pane swings in, which slides the app's middle into the right half. The turn
+is a real yaw (`cam_turn`), with the scrim carried along so the pane holds
+still on screen; `P.f`, `P.r`, `P.u` are recomputed with it, so `pane_hit`
+and `pop_frame` follow. It eases with the swing, so move mode (F4) and
+sleeping hand the app its own camera back. A refit measures in the turned
+frame (`P.yaw`), since that's what the last frame was drawn with.
+
+The scene normally renders far below the window (720 across), and the pane is
+in the scene: `pane_open` asks for `attr{resolution = window width}`. From an
+overlay the engine holds that only while the overlay is awake, and gives the
+app's own back when it sleeps or closes.
+
+`nudge_tick` turns a change of `E.cy` into a kick on a damped spring added to
+`P.ang` (`NUDGE` a line, three lines at most per frame).
+
+Themes are `THEMES` in draw.lua: plain tables of every `C` field. F6 steps
+through them (`theme_next`).
+
+## Handing over to another tool
+
+Shift+Enter in a string that names a texture or model (`asset_open`, hint.lua)
+calls `app.tool('paint' | 'model', name)`: the engine puts this editor to
+sleep and wakes or opens that tool with `wake('open', name)`. image-chor opens
+the texture flat in its zoomed canvas; model-chor opens the app's entity of
+that model nearest its camera.
+
 ## Touch layout
 
-`pane_open` asks `attr()` what kind of screen it is on. On a desktop the pane
-is `WIDE_COLS` columns over 90% of the window. On a phone or tablet
+`pane_open` asks `attr()` what kind of screen it is on. On a desktop see
+*Desktop layout* above. On a phone or tablet
 (`attr().touch`) `pane_fit` picks the columns so a letter is at least
 `LETTER_DP` logical pixels wide, fills what the system bars (`attr().inset`)
 and the engine's gear (`GEAR_DP`) leave, and lifts the pane by `P.up` so it
