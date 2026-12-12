@@ -284,7 +284,14 @@ function asset_open()
 		say("this chor can't open other tools (app.tool)")
 		return true
 	end
-	app.tool(tool, name)
+	-- the tools are apps of their own: one may not be in this chor
+	if app.tool(tool, name) == nil then
+		local what = "image editor"
+		if tool == "model" then
+			what = "model editor"
+		end
+		say("no " .. what .. " here to open " .. name)
+	end
 	return true
 end
 
